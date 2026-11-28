@@ -1,6 +1,8 @@
 # Datos mock — Estructura y guía de uso
 
-Los archivos mock están en `src/mock/` y simulan las respuestas del backend Django durante el desarrollo del frontend. Solo se usan cuando `USE_MOCK = true` en `app.js`.
+Los archivos mock están en `src/mock/` y simulan las respuestas del backend Django durante el desarrollo del frontend. **Solo se usan con `PUBLIC_USE_MOCK=true`** en `.env`; por defecto la app habla con `nutricio_backend`.
+
+> **Mock ≠ backend real.** El mock conserva nombres de campo antiguos y no está paginado; `app.js` los iguala con `normalizar()`. Las diferencias están en [Diferencias con el backend real](#diferencias-con-el-backend-real).
 
 ---
 
@@ -8,7 +10,7 @@ Los archivos mock están en `src/mock/` y simulan las respuestas del backend Dja
 
 | Archivo | Qué exporta | Quién lo importa |
 |---|---|---|
-| `src/mock/grupos.js` | Array `grupos` | `app.js` → `cargarGrupos()` |
+| `src/mock/grupos.js` | Array `grupos` | `app.js` → `fetchGrupos()` (el mock ignora la población) |
 | `src/mock/alimentos.js` | Array `alimentos`, función `obtenerMockPorId()`, función `filtrarMocks()` | `app.js` → `fetchAlimentos()` y `fetchDetalle()` |
 
 ---
@@ -88,12 +90,14 @@ Cada objeto del array `alimentos` tiene 32 campos:
 
 | Valor | Cuándo usar |
 |---|---|
-| `"ninos_y_adultos"` | El alimento es adecuado para toda la familia. **Aparece en todos los filtros de población** (lógica en `filtrarMocks()`). |
+| `"niños_y_adultos"` | El alimento es adecuado para toda la familia. **Aparece en todos los filtros de población** (lógica en `filtrarMocks()`). Lleva **ñ**, igual que el backend. |
 | `"adultos"` | Solo apto para adultos (ej: lácteos sin restricción de grasa) |
-| `"ninos"` | Pensado específicamente para niños (ej: banano, que se menciona como alimento infantil) |
+| `"niños"` | Pensado específicamente para niños (ej: banano, que se menciona como alimento infantil) |
 | `"menores_de_dos_anios"` | Para lactantes y primera infancia |
 
-> **Regla de negocio:** `filtrarMocks()` trata `"ninos_y_adultos"` como un comodín. Si el usuario filtra por `"adultos"`, los alimentos con `poblacion: "ninos_y_adultos"` también aparecen.
+> **Regla de negocio:** `filtrarMocks()` trata `"niños_y_adultos"` como un comodín. Si el usuario filtra por `"adultos"`, los alimentos con `poblacion: "niños_y_adultos"` también aparecen.
+>
+> ⚠️ **Dato pendiente de corregir:** solo "Pan integral" usa `niños_y_adultos`; "Lenteja cocida" todavía dice `ninos_y_adultos` (sin ñ), así que en modo mock no coincide con ningún filtro y no aparece.
 
 ---
 
@@ -230,16 +234,33 @@ No hay que tocar ningún otro archivo; `filtrarMocks()` trabajará con el alimen
 
 ---
 
-## Estructura cuando se conecte el backend real
+## Diferencias con el backend real
 
-Cuando `USE_MOCK = false`, `app.js` espera que la API retorne exactamente el mismo formato de objeto que usan los mocks. El backend Django debe serializar sus modelos de manera que el JSON resultante coincida campo por campo.
+Lo que el frontend recibe del backend (y que el mock no reproduce tal cual):
+
+| Aspecto | Mock | Backend real (DRF) | Quién lo resuelve |
+|---|---|---|---|
+| Lista de alimentos | Array | `{ count, next, previous, results }` | `resultados()` acepta ambos |
+| Decimales | Número (`8.0`) | Texto (`"8.000"`) | `normalizar()` |
+| Vitamina A | `vita_er` | `vit_a_er` | `normalizar()` (alias) |
+| Ác. pantoténico | `pantotenico_mg` | `ac_pantotenico_mg` | `normalizar()` (alias) |
+| Vitamina B12 | `vitb12_mcg` | `vit_b12_mcg` | `normalizar()` (alias) |
+| Vitamina C | `vitc_mg` | `vit_c_mg` | `normalizar()` (alias) |
+| Grupos | Siempre los 6 | `/grupos/?poblacion=` filtra por población | `cargarGrupos()` |
+| Guardados | `localStorage` (`nutri.guardados.mock`) | `/guardados/` y `/guardados/total/` | `postGuardado`, `fetchTotales`… |
+
+El mock de guardados devuelve la misma forma que el backend: `{ id, alimento, cantidad }`, donde `cantidad` es el número de porciones de referencia.
 
 ### Checklist para el desarrollador del backend
 
-- [ ] `GET /api/alimentos/` retorna un array JSON con objetos que tienen todos los campos listados en "estructura completa"
-- [ ] `GET /api/alimentos/:id/` retorna un objeto único (no un array)
-- [ ] El campo `grupo` es un objeto anidado `{ id, nombre }`, no solo un ID
-- [ ] Los campos con valor cero o nulo en la base de datos se retornan como `0` o `null` (el frontend maneja ambos con `formatearValor()`)
-- [ ] Los parámetros de query `q`, `grupo_id` y `poblacion` funcionan de forma combinada (AND lógico)
-- [ ] `GET /api/grupos/` retorna array de `{ id, nombre }` en el mismo orden que se quiere mostrar en el dropdown
-- [ ] CORS está configurado para el origen del frontend (en desarrollo: `http://localhost:4321`)
+- [ ] `GET /api/alimentos/` devuelve objetos con los campos de "estructura completa" (se aceptan los nombres reales de vitaminas de la tabla anterior)
+- [ ] `GET /api/alimentos/:id/` devuelve un objeto único (no una lista)
+- [ ] El campo `grupo` es un objeto anidado `{ id, nombre }`
+- [ ] Los valores cero o nulos llegan como `0`/`null` (el frontend muestra `—` solo para nulos; el cero se muestra como `0 g`)
+- [ ] `q`, `grupo_id` y `poblacion` funcionan de forma combinada (AND lógico)
+- [ ] `GET /api/grupos/?poblacion=` devuelve `{ id, nombre }` en el orden deseado
+- [ ] `POST /api/guardados/` acepta `{ alimento_id, cantidad }` y define qué pasa si el alimento ya estaba guardado (¿suma o duplica?)
+- [ ] `DELETE /api/guardados/:id/` responde 204
+- [ ] `GET /api/guardados/total/` devuelve `kcal, proteina_g, grasa_total_g, cho_g, porcion_g, items`
+- [ ] **Por confirmar:** `PATCH /api/guardados/:id/` con `{ cantidad }` (lo usan los botones + y − de Mi lista)
+- [ ] CORS permite el origen del frontend si no se usa el proxy (en desarrollo, `/api` ya se reenvía a `BACKEND_URL`)

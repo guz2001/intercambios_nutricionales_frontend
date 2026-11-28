@@ -1,168 +1,85 @@
-# Arquitectura de NutriConsulta
+# Arquitectura de NutriConsulta (v2)
 
-## Diagrama de flujo de datos
-
-```
-┌─────────────────────────────────────────────────────────────────┐
-│                        NAVEGADOR                                │
-│                                                                 │
-│  ┌──────────────────────────────────────────────────────────┐  │
-│  │                      index.astro                         │  │
-│  │  (servidor Astro genera el HTML en build time / SSR)     │  │
-│  │                                                          │  │
-│  │   ┌──────────┐   ┌───────────────────┐  ┌────────────┐  │  │
-│  │   │  Header  │   │  PanelIzquierdo   │  │PanelDerecho│  │  │
-│  │   │  .astro  │   │      .astro       │  │   .astro   │  │  │
-│  │   └──────────┘   └───────────────────┘  └────────────┘  │  │
-│  │                         │                      │         │  │
-│  │                         │ usa slot             │         │  │
-│  │                         ▼                      ▼         │  │
-│  │              ┌──────────────────┐   ┌──────────────────┐ │  │
-│  │              │ (lista vacía,    │   │  SeccionNutrientes│ │  │
-│  │              │  llenada por JS) │   │     .astro × 4   │ │  │
-│  │              └──────────────────┘   └──────────────────┘ │  │
-│  └──────────────────────────────────────────────────────────┘  │
-│                                │                                │
-│                   DOMContentLoaded                              │
-│                                │                                │
-│  ┌─────────────────────────────▼──────────────────────────────┐ │
-│  │                         app.js                             │ │
-│  │                                                            │ │
-│  │  estado = { poblacion, busqueda, grupoId,                  │ │
-│  │             alimentoSeleccionado, guardados }              │ │
-│  │                                                            │ │
-│  │  Eventos del usuario          Acciones resultantes         │ │
-│  │  ─────────────────────        ──────────────────────────   │ │
-│  │  Click btn-poblacion    ───►  buscarYRenderizar()          │ │
-│  │  Escribe en buscador    ───►  buscarConDebounce() 300ms    │ │
-│  │  Cambia select-grupo    ───►  buscarYRenderizar()          │ │
-│  │  Click tarjeta          ───►  seleccionarAlimento()        │ │
-│  │                               └─► renderizarDetalle()     │ │
-│  │  Escribe filtro-nutri   ───►  filtrarNutrientes()          │ │
-│  │  Click btn-guardar      ───►  guardarAlimento()            │ │
-│  │  Click tab (móvil)      ───►  cambiarTab()                 │ │
-│  └────────────────────────────────────────────────────────────┘ │
-│                                │                                │
-│          USE_MOCK ─────────────┤                                │
-│                                │                                │
-│         true ◄─────────────────┤─────────────────► false       │
-│           │                                           │         │
-│           ▼                                           ▼         │
-│  ┌────────────────┐                      ┌────────────────────┐ │
-│  │  alimentos.js  │                      │  Backend Django    │ │
-│  │  grupos.js     │                      │  GET /api/alimentos│ │
-│  │  (filtrarMocks)│                      │  GET /api/alimentos│ │
-│  │                │                      │       /:id/        │ │
-│  └────────────────┘                      └────────────────────┘ │
-└─────────────────────────────────────────────────────────────────┘
-```
-
----
-
-## Cómo se comunican los componentes
-
-En Astro, los componentes `.astro` **no se comunican entre sí en el cliente**. El HTML se genera en servidor (o en build time) y se envía al navegador ya ensamblado. Toda la comunicación dinámica posterior es responsabilidad de `app.js`, que manipula el DOM directamente por IDs.
-
-### Flujo en tiempo de servidor (build / SSR)
+## Visión general
 
 ```
-index.astro
-  └── importa y renderiza Header.astro
-  └── importa y renderiza PanelIzquierdo.astro
-  └── importa y renderiza PanelDerecho.astro
-        └── importa y renderiza SeccionNutrientes.astro × 4
-              └── recibe filas de nutrientes vía <slot />
+┌────────────────────────── Navegador ──────────────────────────┐
+│  index.astro  (HTML estático: 5 vistas + hoja de impresión)    │
+│       │  ids / data-vista                                      │
+│       ▼                                                        │
+│  app.js  ──►  estado  ──►  render*()  ──►  DOM                 │
+│     │                                                          │
+│     ├─ API (getJSON) ──► /api/*  ──proxy──►  nutricio_backend  │
+│     └─ USE_MOCK=true ──► src/mock/*  +  localStorage           │
+└────────────────────────────────────────────────────────────────┘
 ```
 
-El resultado es un único HTML estático con todos los elementos en su lugar. Los valores de nutrientes aparecen como `—` porque aún no hay alimento seleccionado.
+- **Astro** genera el HTML una sola vez (`npm run build`); no hay SSR ni rutas múltiples.
+- **`app.js`** (JavaScript vanilla, un solo módulo) contiene todo el estado y la lógica.
+- **`global.css`** define el sistema de diseño (variables, claro/oscuro, escala de letra) y los estilos de impresión.
+- No hay frameworks de UI: cero dependencias en producción salvo Astro.
 
-### Flujo en tiempo de cliente (app.js)
+## Vistas y navegación
+
+Cada vista es un `<main data-vista="…">`. El *router* es por hash (`#buscar`, `#detalle`, `#comparar`, `#lista`, `#ajustes`) para que el botón Atrás del navegador funcione:
 
 ```
-DOMContentLoaded
-  │
-  ├─► cargarGrupos()       → rellena <select id="select-grupo">
-  ├─► buscarYRenderizar()  → rellena <div id="lista-alimentos">
-  └─► registrarEventos()   → agrega listeners a todos los controles
-
-Usuario hace click en tarjeta
-  │
-  └─► seleccionarAlimento(tarjetaEl)
-        ├─► fetchDetalle(id)          → mock o API
-        ├─► renderizarDetalle(alimento)
-        │     ├─► setText('val-kcal', ...)
-        │     ├─► setText('val-proteina-det', ...)
-        │     └─► ... (30+ campos actualizados por ID)
-        └─► cambiarTab('detalle')     → solo en móvil
+        ┌──────────┐  tarjeta   ┌──────────┐  Comparar  ┌───────────┐
+ ──────►│  buscar  │──────────►│  detalle │──────────►│  buscar   │ (elige B)
+        └────┬─────┘            └────┬─────┘            └─────┬─────┘
+             │ nav                   │ Agregar                │ tarjeta
+             ▼                       ▼                        ▼
+        ┌──────────┐            toast + POST             ┌───────────┐
+        │  lista   │◄──────────── guardados ─────────────│ comparar  │
+        └────┬─────┘                                     └───────────┘
+             │ Imprimir/PDF → window.print()
+        ┌──────────┐
+        │ ajustes  │  (engranaje de Buscar)
+        └──────────┘
 ```
 
-La comunicación es siempre **unidireccional**: el usuario actúa → app.js actualiza el estado → app.js escribe en el DOM.
+**Guardas** (`mostrar()`): `#detalle` sin alimento elegido y `#comparar` sin A y B redirigen a `#buscar` (p. ej. al recargar la página). La barra inferior solo se muestra en Buscar y Mi lista.
 
-### Mapa de IDs de DOM que app.js controla
+## Flujo de datos
 
-| ID | Componente que lo declara | Quién lo actualiza |
-|---|---|---|
-| `lista-alimentos` | PanelIzquierdo | `renderizarLista()` |
-| `select-grupo` | PanelIzquierdo | `cargarGrupos()` |
-| `input-busqueda` | PanelIzquierdo | evento `input` |
-| `alimento-nombre` | PanelDerecho | `renderizarDetalle()` |
-| `alimento-badge` | PanelDerecho | `renderizarDetalle()` |
-| `val-kcal` | PanelDerecho | `renderizarDetalle()` |
-| `val-porcion` | PanelDerecho | `renderizarDetalle()` |
-| `val-proteina` | PanelDerecho | `renderizarDetalle()` |
-| `val-grasa` | PanelDerecho | `renderizarDetalle()` |
-| `val-proteina-det` … `val-vitc` | PanelDerecho | `renderizarDetalle()` |
-| `contador-guardados` | PanelDerecho | `actualizarContador()` |
-| `input-filtro-nutrientes` | PanelDerecho | evento `input` |
+1. `init()` → carga ajustes → registra eventos → pinta la vista según el hash → `cargarGrupos()` → `buscarYRenderizar()` → `cargarGuardados()`.
+2. Cambiar **población** recarga los grupos (`/grupos/?poblacion=`), reinicia el grupo a "Todos" y vuelve a buscar.
+3. Escribir en el buscador dispara la búsqueda con *debounce* de 300 ms.
+4. Elegir un alimento pide `/alimentos/:id/` y abre el detalle; la calculadora solo recalcula números en el DOM (no recrea el `input`, para conservar el foco).
+5. **Agregar** → `POST /guardados/` → `cargarGuardados()` (lista + totales) → actualiza el contador de la barra inferior.
 
----
+## Estado (`estado` en `app.js`)
 
-## Por qué se eligió cada tecnología
+| Campo | Contenido |
+|---|---|
+| `poblacion`, `busqueda`, `grupoId` | Filtros de la vista Buscar |
+| `alimentos`, `total` | Resultados y `count` de la paginación |
+| `actual`, `gramos` | Alimento en detalle y cantidad de la calculadora |
+| `comp.a`, `comp.b`, `eligiendo` | Comparación y qué lado se está eligiendo |
+| `guardados`, `totales` | Datos del backend (`/guardados/`, `/guardados/total/`) |
 
-### Astro
+La **fuente de verdad de la lista de trabajo es el backend**; el frontend no calcula totales propios (solo el reparto porcentual de energía, ver `docs/APP_JS.md`).
 
-- **Sin JavaScript innecesario en el cliente.** Astro no envía JS al navegador para los componentes `.astro`. El único JS que llega es `app.js`, que el desarrollador escribió explícitamente.
-- **Componentes con slots.** Permite crear `SeccionNutrientes.astro` como wrapper reutilizable que acepta hijos vía `<slot />`, igual que en React pero sin hydration.
-- **Estructura de archivos intuitiva.** `src/pages/index.astro` es la página, `src/components/` son los bloques. No hay router complejo.
-- **Build optimizado.** Astro/Vite procesa y empaqueta `app.js` automáticamente al hacer `npm run build`.
+## Capa de datos y modo mock
 
-### JavaScript vanilla
+Todas las llamadas pasan por `getJSON()` y por las funciones `fetch*`, `postGuardado`, `patchGuardado`, `deleteGuardado`. Con `PUBLIC_USE_MOCK=true` cada función tiene una rama local que devuelve **la misma forma** que el backend (los guardados mock se guardan en `localStorage`, clave `nutri.guardados.mock`). Así hay un único camino de renderizado para ambos modos.
 
-- **Sin overhead de framework.** La lógica es sencilla: filtrar listas, actualizar texto, manejar eventos. No justifica React o Vue.
-- **`estado` como objeto plano.** Un objeto de estado global es suficiente para una SPA de esta escala. No se necesita Redux, Zustand ni Pinia.
-- **ES modules nativos.** Los imports de `alimentos.js` y `grupos.js` funcionan directamente gracias a Vite.
+`normalizar()` es el único punto que adapta el JSON del backend: decimales-texto → número y alias de nombres de campo. Si el backend cambia un nombre, se corrige ahí.
 
-### CSS custom con variables
+## Decisiones de diseño
 
-- **Control total.** Ninguna clase de utilidad de Tailwind puede obstaculizar o sobreescribir los estilos.
-- **Variables semánticas.** `--color-primary` es más legible que `#3B82F6` en todos los archivos. Cambiar el color primario implica cambiar una sola línea en `:root`.
-- **Sin dependencia de build para CSS.** El CSS no necesita compilarse; funciona directamente en el navegador.
-- **Responsive explícito.** El `@media (max-width: 768px)` está al final de `global.css`, bien localizado y sin clases mágicas.
+| Decisión | Motivo |
+|---|---|
+| Un solo `index.astro` con vistas, sin componentes Astro | El contenido es dinámico; los componentes v1 solo envolvían HTML estático y duplicaban los ids que usa el JS |
+| Router por hash | Atrás/adelante nativos sin dependencias ni configuración de servidor |
+| Delegación de eventos en los contenedores | Las tarjetas y filas se recrean en cada render; un listener por contenedor evita fugas y rebinds |
+| `rem` en todo el CSS | "Tamaño de letra" cambia el `font-size` de `<html>` y escala toda la interfaz |
+| Colores y sombras en variables CSS | Tema oscuro = redefinir variables en `[data-theme='dark']` |
+| Impresión con `window.print()` y una hoja oculta | Sin librerías de PDF; el navegador "Guardar como PDF" ya cubre el caso |
+| Escapar todo dato del API (`esc()`) | Se usa `innerHTML`; un nombre con `<` no debe romper ni inyectar HTML |
 
----
+## Riesgos conocidos al evolucionar
 
-## Decisiones de diseño importantes
-
-### 1. `USE_MOCK` como interruptor único
-
-En lugar de tener dos archivos de configuración o variables de entorno, toda la alternancia mock/real se controla con una constante booleana en la línea 21 de `app.js`. Es la decisión más práctica para un proyecto en etapa de desarrollo: el desarrollador sabe exactamente dónde cambiar y qué implica.
-
-### 2. El estado vive en `app.js`, no en el HTML
-
-Los botones de población tienen `class="btn-poblacion activo"` en el HTML inicial, pero el estado real de la aplicación (qué población está seleccionada, qué alimento, etc.) vive en el objeto `estado` de `app.js`. El HTML es solo la representación visual, no la fuente de verdad.
-
-### 3. Tarjetas generadas dinámicamente
-
-`TarjetaAlimento.astro` existe como componente de referencia, pero en tiempo de ejecución las tarjetas se generan como strings HTML en `renderizarTarjeta()` y se insertan vía `innerHTML`. Esto permite filtrar y re-renderizar la lista entera en milisegundos sin ninguna reconciliación de DOM virtual.
-
-### 4. Filtro de nutrientes en el cliente
-
-El filtro de la sección de detalle (`input-filtro-nutrientes`) opera exclusivamente sobre clases CSS (`.oculta`) en el DOM ya renderizado. No hace ninguna petición al servidor. Es el enfoque más rápido posible para este caso de uso.
-
-### 5. Lógica de población inclusiva
-
-Los alimentos con `poblacion: "ninos_y_adultos"` aparecen **en todos los filtros de población**, incluyendo `"adultos"` y `"ninos"`. Esto refleja la realidad clínica: un alimento apto para toda la familia no desaparece cuando filtras por adultos.
-
-### 6. Layout sin scroll en `body`
-
-`html` y `body` tienen `overflow: hidden` y `height: 100%`. El scroll está habilitado únicamente en `.lista-alimentos` y `.nutrientes-scroll`. Esto evita que la página entera se desplace y mantiene el header y la barra de guardar siempre visibles.
+- Los `id`/`data-*` de `index.astro` son el contrato con `app.js`. Renombrarlos sin actualizar el JS falla en silencio.
+- Cualquier acción que cambie la lista debe terminar en `cargarGuardados()`; si no, la lista y el contador quedan desfasados del servidor.
+- Ver `docs/CAMBIOS_FRONTEND.md` §4 para los puntos pendientes (PATCH, paginación, duplicados).
