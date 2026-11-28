@@ -1,17 +1,22 @@
 # NutriConsulta — Frontend
 
-Interfaz web para consultar la composición nutricional de alimentos, diseñada para nutricionistas. Permite buscar alimentos por nombre, filtrar por grupo alimentario y por tipo de población, seleccionar un alimento y ver el desglose completo de más de 30 nutrientes.
+Interfaz web **mobile-first** para consultar la composición nutricional de alimentos, diseñada para nutricionistas. Permite buscar por nombre, filtrar por población y grupo alimentario, calcular valores según la cantidad que va a comer el paciente, comparar dos alimentos, armar una lista de trabajo con totales e imprimirla en PDF. Incluye modo oscuro y tamaño de letra ajustable.
+
+> Versión 2: rediseño según el prototipo *NutriConsulta v2*. Resumen de cambios en [docs/CAMBIOS_FRONTEND.md](docs/CAMBIOS_FRONTEND.md).
 
 ---
 
-## Capturas de pantalla
+## Pantallas
 
-> Agrega capturas aquí. Sugerencia de carpeta: `docs/screenshots/`.
->
-> - `docs/screenshots/vista-desktop.png` — layout completo en pantalla ancha
-> - `docs/screenshots/lista-filtrada.png` — búsqueda con resultados filtrados
-> - `docs/screenshots/detalle-alimento.png` — panel derecho con nutrientes desplegados
-> - `docs/screenshots/vista-movil.png` — tabs en pantalla de 375px
+| Vista | Qué permite |
+|---|---|
+| **Buscar** | Chips de población y grupo, buscador con *debounce*, resultados con energía y macros |
+| **Detalle** | Calculadora de porción (½, 1, 100 g, 2 porciones o gramos libres), 30+ nutrientes, filtro de nutrientes |
+| **Comparar** | Dos alimentos lado a lado; resalta diferencias de 25 % o más |
+| **Mi lista** | Totales de energía y macros, % de kcal, cantidades editables, imprimir / PDF |
+| **Ajustes** | Tamaño de letra (3) y apariencia: claro, oscuro o igual que el sistema |
+
+> Agrega capturas en `docs/screenshots/` y enlázalas aquí.
 
 ---
 
@@ -22,8 +27,8 @@ Interfaz web para consultar la composición nutricional de alimentos, diseñada 
 | [Astro](https://astro.build) | 7.x | Framework de componentes y build |
 | JavaScript vanilla | ES2020+ | Lógica de interacción en el cliente |
 | CSS custom con variables | — | Estilos sin frameworks externos |
-| Fuente Inter | — | Tipografía (cargada desde Google Fonts) |
-| Node.js | 18+ | Entorno de desarrollo |
+| Inter y Lora | — | Tipografía (cargada desde Google Fonts) |
+| Node.js | 22.12+ | Entorno de desarrollo (`engines` de `package.json`) |
 
 No se usa Tailwind, React, Vue ni ninguna UI library. Cero dependencias de componentes en producción.
 
@@ -33,31 +38,26 @@ No se usa Tailwind, React, Vue ni ninguna UI library. Cero dependencias de compo
 
 ```
 nutricion_frontend/
-├── public/                    # Archivos estáticos servidos tal cual
-│   └── favicon.svg
+├── public/                    # Archivos estáticos (favicon)
 ├── src/
 │   ├── mock/
-│   │   ├── alimentos.js       # 8 alimentos con todos los campos nutricionales + funciones de filtrado
-│   │   └── grupos.js          # Lista de 6 grupos para el dropdown de filtro
+│   │   ├── alimentos.js       # 8 alimentos mock + filtrarMocks() y obtenerMockPorId()
+│   │   └── grupos.js          # 6 grupos mock
 │   ├── pages/
-│   │   └── index.astro        # Única página: layout principal, importa y ensambla todos los componentes
-│   ├── components/
-│   │   ├── Header.astro           # Barra superior: logo NutriConsulta + nombre de la profesional
-│   │   ├── PanelIzquierdo.astro   # Panel lateral: botones de población, buscador, dropdown, lista de alimentos
-│   │   ├── PanelDerecho.astro     # Panel principal: nombre, métricas, filtro de nutrientes, 4 secciones
-│   │   ├── TarjetaAlimento.astro  # Componente de referencia (la versión dinámica la genera app.js)
-│   │   └── SeccionNutrientes.astro # Wrapper reutilizable para cada bloque de nutrientes (slot-based)
+│   │   └── index.astro        # Única página: 5 vistas, barra de navegación, hoja de impresión
 │   ├── scripts/
-│   │   └── app.js             # Toda la lógica cliente: búsqueda, filtros, selección, guardar
+│   │   └── app.js             # Estado, API (nutricio_backend / mock), render, router por hash
 │   └── styles/
-│       └── global.css         # Variables CSS + reset + estilos de todos los componentes
+│       └── global.css         # Tokens (claro/oscuro, escala de letra), vistas e impresión
 ├── docs/
-│   ├── ARQUITECTURA.md        # Flujo de datos, comunicación entre componentes, decisiones técnicas
-│   ├── COMPONENTES.md         # Referencia de cada componente Astro
-│   ├── APP_JS.md              # Referencia de cada función en app.js
-│   ├── ESTILOS.md             # Variables CSS y guía de personalización
-│   └── MOCK_DATA.md           # Estructura de datos y guía para agregar alimentos
-├── astro.config.mjs           # Configuración de Astro (sin integraciones adicionales)
+│   ├── CAMBIOS_FRONTEND.md    # Cambios v1 → v2, contrato con el backend y pendientes
+│   ├── ARQUITECTURA.md        # Vistas, flujo de datos, estado y decisiones
+│   ├── COMPONENTES.md         # Vistas de index.astro y los ids que usa app.js
+│   ├── APP_JS.md              # Referencia de cada función de app.js
+│   ├── ESTILOS.md             # Variables CSS, temas e impresión
+│   └── MOCK_DATA.md           # Mock vs backend real y checklist para el backend
+├── astro.config.mjs           # Proxy /api → nutricio_backend (dev) y allowedHosts
+├── .env.example               # Variables de entorno soportadas
 ├── package.json
 └── README.md                  # Este archivo
 ```
@@ -113,22 +113,31 @@ npm run preview     # Previsualiza el build en localhost
 
 ## Cómo conectar el backend Django
 
+Por defecto la app **usa `nutricio_backend`**; no hay que editar código.
+
 ### Variables de entorno (copia `.env.example` a `.env`)
 
-| Variable | Uso |
-|---|---|
-| `PUBLIC_USE_MOCK` | `true` = datos mock · `false` = `nutricio_backend` real |
-| `BACKEND_URL` | Solo dev: destino del proxy `/api` (por defecto `http://localhost:8000`) |
-| `PUBLIC_API_URL` | Producción: URL absoluta del backend (vacío = mismo origen) |
+| Variable | Uso | Por defecto |
+|---|---|---|
+| `PUBLIC_USE_MOCK` | `true` = datos locales (sin backend) | `false` |
+| `PUBLIC_API_URL` | Producción: URL base del API **con barra final**, p. ej. `https://api.midominio.com/api/` | `/api/` |
+| `BACKEND_URL` | Solo desarrollo: destino del proxy `/api` | `http://127.0.0.1:8000` |
 
-Endpoints consumidos (sin cambios): `GET /api/alimentos/?q=&grupo_id=&poblacion=`, `GET /api/alimentos/:id/`, `GET /api/grupos/`.
+En desarrollo, `astro.config.mjs` reenvía `/api/*` a `BACKEND_URL`, así que no hace falta configurar CORS.
 
-> "Mi lista" y los ajustes de lectura se guardan por ahora en `localStorage`; el prototipo prevé una API de guardados (pendiente de definir en el backend).
+### Endpoints consumidos
+
+`GET /api/alimentos/?q=&grupo_id=&poblacion=` · `GET /api/alimentos/:id/` · `GET /api/grupos/?poblacion=` · `GET|POST /api/guardados/` · `DELETE /api/guardados/:id/` · `GET /api/guardados/total/` · `PATCH /api/guardados/:id/` (por confirmar).
+
+Detalle del contrato, convenciones y pendientes: [docs/CAMBIOS_FRONTEND.md](docs/CAMBIOS_FRONTEND.md) y [docs/MOCK_DATA.md](docs/MOCK_DATA.md).
+
+> La lista de trabajo ("Mi lista") vive en el backend (`/guardados/`). Solo los **ajustes de lectura** (tema y tamaño de letra) se guardan en el dispositivo (`localStorage`).
 
 ## Documentación adicional
 
 - [Arquitectura y flujo de datos](docs/ARQUITECTURA.md)
-- [Referencia de componentes](docs/COMPONENTES.md)
+- [Cambios del frontend v1 → v2](docs/CAMBIOS_FRONTEND.md)
+- [Vistas y ids del DOM](docs/COMPONENTES.md)
 - [Referencia de app.js](docs/APP_JS.md)
 - [Variables CSS y estilos](docs/ESTILOS.md)
-- [Datos mock y estructura](docs/MOCK_DATA.md)
+- [Datos mock y diferencias con el backend](docs/MOCK_DATA.md)
