@@ -1,7 +1,7 @@
 ---
 /**
- * /pacientes — Ruta privada. En la Fase 2 solo comprueba la sesión y muestra la
- * cabecera; el listado, la búsqueda y los filtros llegan en la Fase 3.
+ * /pacientes — Listado de pacientes de la nutricionista (ruta privada).
+ * La lógica está en src/lib/paginas/lista-pacientes.ts.
  */
 import Base from '../../layouts/Base.astro';
 import CabeceraPrivada from '../../components/CabeceraPrivada.astro';
@@ -9,8 +9,37 @@ import CabeceraPrivada from '../../components/CabeceraPrivada.astro';
 
 <Base titulo="Pacientes" privada>
   <CabeceraPrivada actual="pacientes" />
-  <main class="vista sin-nav">
-    <h1 class="titulo-vista">Pacientes</h1>
-    <p class="sub">Aquí aparecerá el listado de tus pacientes.</p>
+  <main class="vista sin-nav ancha">
+    <div class="encabezado-seccion">
+      <h1 class="titulo-vista">Pacientes</h1>
+      <a class="btn btn-primario" href="/pacientes/nuevo">+ Nuevo paciente</a>
+    </div>
+
+    <form class="filtros" id="form-buscar" role="search">
+      <label class="campo">
+        <span class="sr-only">Buscar paciente</span>
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg>
+        <input type="search" id="q" name="q" placeholder="Nombre, apellido o documento" autocomplete="off" enterkeyhint="search" />
+      </label>
+      <div class="chips" id="filtro-activo" role="group" aria-label="Mostrar pacientes">
+        <button class="chip" type="button" data-activo="true" aria-pressed="true">Activos</button>
+        <button class="chip" type="button" data-activo="false" aria-pressed="false">Archivados</button>
+        <button class="chip" type="button" data-activo="todos" aria-pressed="false">Todos</button>
+      </div>
+    </form>
+
+    <p class="contador-resultados" id="resumen" aria-live="polite"></p>
+    <div id="contenido" aria-busy="true"></div>
+
+    <nav class="paginacion" id="paginacion" aria-label="Páginas de pacientes" hidden>
+      <button class="btn" type="button" id="pag-anterior">‹ Anterior</button>
+      <span id="pag-info"></span>
+      <button class="btn" type="button" id="pag-siguiente">Siguiente ›</button>
+    </nav>
   </main>
 </Base>
+
+<script>
+  import { montarListaPacientes } from '../../lib/paginas/lista-pacientes';
+  montarListaPacientes();
+</script>

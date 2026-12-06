@@ -1,0 +1,11 @@
+---
+/** /pacientes/nuevo — Alta de paciente (ruta privada). */
+import Base from '../../layouts/Base.astro';
+import CabeceraPrivada from '../../components/CabeceraPrivada.astro';
+import FormularioPaciente from '../../components/FormularioPaciente.astro';
+---
+
+<Base titulo="Nuevo paciente" privada>
+  <CabeceraPrivada actual="pacientes" />
+  <FormularioPaciente modo="crear" />
+</Base>

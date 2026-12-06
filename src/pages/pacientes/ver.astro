@@ -1,0 +1,98 @@
+---
+/**
+ * /pacientes/ver?id=12 — Ficha del paciente y sus valoraciones (ruta privada).
+ * La lógica está en src/lib/paginas/ver-paciente.ts.
+ */
+import Base from '../../layouts/Base.astro';
+import CabeceraPrivada from '../../components/CabeceraPrivada.astro';
+---
+
+<Base titulo="Paciente" privada>
+  <CabeceraPrivada actual="pacientes" />
+  <main class="vista sin-nav ancha">
+    <a class="enlace-volver" href="/pacientes">‹ Pacientes</a>
+
+    <div id="estado-paciente" aria-busy="true"></div>
+
+    <article id="ficha" hidden>
+      <div class="encabezado-seccion">
+        <div>
+          <h1 class="titulo-vista" id="p-nombre"></h1>
+          <p class="sub" id="p-sub"></p>
+        </div>
+        <div class="acciones-cabecera">
+          <a class="btn" id="btn-editar" href="/pacientes">Editar</a>
+          <button class="btn btn-acento" type="button" id="btn-archivar">Archivar</button>
+          <button class="btn btn-verde" type="button" id="btn-reactivar" hidden>Reactivar</button>
+        </div>
+      </div>
+
+      <p class="aviso aviso-archivado" id="aviso-archivado" hidden>
+        Paciente archivado: sus datos y valoraciones se conservan. Reactívalo para registrar nuevas valoraciones.
+      </p>
+      <p class="aviso aviso-menor" id="aviso-menor" role="note" hidden>
+        El IMC en menores debe interpretarse con percentiles OMS
+      </p>
+
+      <dl class="datos" id="p-datos"></dl>
+
+      <section class="seccion" aria-labelledby="t-valoraciones">
+        <div class="encabezado-seccion">
+          <h2 class="titulo-seccion" id="t-valoraciones">Valoraciones</h2>
+          <button class="btn btn-primario" type="button" id="btn-nueva-valoracion" aria-describedby="nota-inactivo">+ Nueva valoración</button>
+        </div>
+        <p class="ayuda" id="nota-inactivo" hidden>Reactiva al paciente para registrar valoraciones.</p>
+
+        <form class="form tarjeta-form" id="form-valoracion" novalidate hidden aria-labelledby="t-form-valoracion">
+          <h3 class="titulo-form" id="t-form-valoracion">Nueva valoración</h3>
+          <p class="error-form" id="error-valoracion" aria-live="polite" aria-atomic="true"></p>
+
+          <div class="campo-form">
+            <label for="v-fecha">Fecha</label>
+            <input id="v-fecha" name="fecha" type="date" required aria-describedby="error-fecha" />
+            <p class="error-campo" id="error-fecha" hidden></p>
+          </div>
+
+          <div class="fila-3">
+            <div class="campo-form">
+              <label for="v-peso">Peso (kg) <span class="opcional">(opcional)</span></label>
+              <input id="v-peso" name="peso_kg" type="number" inputmode="decimal" step="0.01" min="0.5" max="400" aria-describedby="error-peso_kg" />
+              <p class="error-campo" id="error-peso_kg" hidden></p>
+            </div>
+            <div class="campo-form">
+              <label for="v-talla">Talla (cm) <span class="opcional">(opcional)</span></label>
+              <input id="v-talla" name="talla_cm" type="number" inputmode="decimal" step="0.01" min="30" max="250" aria-describedby="error-talla_cm" />
+              <p class="error-campo" id="error-talla_cm" hidden></p>
+            </div>
+            <div class="campo-form">
+              <label for="v-cintura">Cintura (cm) <span class="opcional">(opcional)</span></label>
+              <input id="v-cintura" name="circunferencia_cintura_cm" type="number" inputmode="decimal" step="0.1" min="20" max="250" aria-describedby="error-circunferencia_cintura_cm" />
+              <p class="error-campo" id="error-circunferencia_cintura_cm" hidden></p>
+            </div>
+          </div>
+          <p class="ayuda">El IMC se calcula solo cuando hay peso y talla.</p>
+
+          <div class="campo-form">
+            <label for="v-notas">Notas <span class="opcional">(opcional)</span></label>
+            <textarea id="v-notas" name="notas" rows="3" aria-describedby="error-notas"></textarea>
+            <p class="error-campo" id="error-notas" hidden></p>
+          </div>
+
+          <div class="acciones-form">
+            <button class="btn" type="button" id="btn-cancelar-valoracion">Cancelar</button>
+            <button class="btn btn-primario" type="submit" id="btn-guardar-valoracion">Guardar valoración</button>
+          </div>
+        </form>
+
+        <h3 class="titulo-sub" id="t-evolucion">Evolución del IMC</h3>
+        <div id="grafica-imc"></div>
+        <div id="lista-valoraciones" aria-busy="true"></div>
+      </section>
+    </article>
+  </main>
+</Base>
+
+<script>
+  import { montarFichaPaciente } from '../../lib/paginas/ver-paciente';
+  montarFichaPaciente();
+</script>

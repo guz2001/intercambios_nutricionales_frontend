@@ -1,0 +1,133 @@
+---
+/**
+ * FormularioPaciente.astro — Formulario de alta y edición de pacientes.
+ * Lo usan /pacientes/nuevo (modo "crear") y /pacientes/editar?id= (modo "editar").
+ * Convención: cada control tiene name="<campo de la API>" y su error va en #error-<campo>.
+ * La lógica está en src/lib/paginas/formulario-paciente.ts.
+ */
+import { SEXOS, TIPOS_DOCUMENTO } from '../lib/pacientes';
+
+interface Props {
+  modo: 'crear' | 'editar';
+}
+const { modo } = Astro.props;
+const titulo = modo === 'crear' ? 'Nuevo paciente' : 'Editar paciente';
+---
+
+<main class="vista sin-nav" data-modo={modo} id="pagina-formulario">
+  <a class="enlace-volver" id="enlace-volver" href="/pacientes">‹ Volver</a>
+  <h1 class="titulo-vista">{titulo}</h1>
+
+  <div id="estado-formulario" hidden></div>
+
+  <form class="form" id="form-paciente" novalidate hidden={modo === 'editar'}>
+    <p class="error-form" id="error-general" aria-live="polite" aria-atomic="true"></p>
+
+    <div class="duplicado" id="duplicado" hidden>
+      <p id="duplicado-texto"></p>
+      <button class="btn btn-verde" type="button" id="btn-reactivar-duplicado">Reactivar ese paciente</button>
+    </div>
+
+    <div class="fila-2">
+      <div class="campo-form">
+        <label for="nombres">Nombres</label>
+        <input id="nombres" name="nombres" maxlength="100" autocomplete="off" required aria-describedby="error-nombres" />
+        <p class="error-campo" id="error-nombres" hidden></p>
+      </div>
+      <div class="campo-form">
+        <label for="apellidos">Apellidos</label>
+        <input id="apellidos" name="apellidos" maxlength="100" autocomplete="off" required aria-describedby="error-apellidos" />
+        <p class="error-campo" id="error-apellidos" hidden></p>
+      </div>
+    </div>
+
+    <div class="fila-2">
+      <div class="campo-form">
+        <label for="tipo_documento">Tipo de documento</label>
+        <select id="tipo_documento" name="tipo_documento" required aria-describedby="error-tipo_documento">
+          {Object.entries(TIPOS_DOCUMENTO).map(([valor, texto]) => <option value={valor}>{valor} · {texto}</option>)}
+        </select>
+        <p class="error-campo" id="error-tipo_documento" hidden></p>
+      </div>
+      <div class="campo-form">
+        <label for="numero_documento">Número de documento</label>
+        <input
+          id="numero_documento"
+          name="numero_documento"
+          maxlength="30"
+          autocomplete="off"
+          inputmode="numeric"
+          required
+          aria-describedby="ayuda-documento error-numero_documento"
+        />
+        <p class="ayuda" id="ayuda-documento">Sin puntos ni espacios. CC, TI y RC: solo dígitos.</p>
+        <p class="error-campo" id="error-numero_documento" hidden></p>
+      </div>
+    </div>
+
+    <div class="fila-2">
+      <div class="campo-form">
+        <label for="fecha_nacimiento">Fecha de nacimiento</label>
+        <input id="fecha_nacimiento" name="fecha_nacimiento" type="date" min="1900-01-01" required aria-describedby="error-fecha_nacimiento" />
+        <p class="error-campo" id="error-fecha_nacimiento" hidden></p>
+      </div>
+      <fieldset class="campo-form grupo-radios" aria-describedby="ayuda-sexo error-sexo">
+        <legend>Sexo biológico</legend>
+        <div class="radios">
+          {
+            Object.entries(SEXOS).map(([valor, texto]) => (
+              <label class="radio-op">
+                <input type="radio" name="sexo" value={valor} required />
+                {texto}
+              </label>
+            ))
+          }
+        </div>
+        <p class="ayuda" id="ayuda-sexo">Es el que usan las ecuaciones y tablas de referencia nutricionales.</p>
+        <p class="error-campo" id="error-sexo" hidden></p>
+      </fieldset>
+    </div>
+
+    <div class="fila-2">
+      <div class="campo-form">
+        <label for="telefono">Teléfono <span class="opcional">(opcional)</span></label>
+        <input id="telefono" name="telefono" type="tel" maxlength="20" autocomplete="off" aria-describedby="error-telefono" />
+        <p class="error-campo" id="error-telefono" hidden></p>
+      </div>
+      <div class="campo-form">
+        <label for="email">Correo electrónico <span class="opcional">(opcional)</span></label>
+        <input id="email" name="email" type="email" autocomplete="off" aria-describedby="error-email" />
+        <p class="error-campo" id="error-email" hidden></p>
+      </div>
+    </div>
+
+    <div class="campo-form">
+      <label for="notas">Notas <span class="opcional">(opcional)</span></label>
+      <textarea id="notas" name="notas" rows="4" aria-describedby="error-notas"></textarea>
+      <p class="error-campo" id="error-notas" hidden></p>
+    </div>
+
+    <fieldset class="consentimiento">
+      <legend>Autorización de tratamiento de datos</legend>
+      <label class="check">
+        <input type="checkbox" id="consentimiento_datos" name="consentimiento_datos" aria-describedby="consentimiento-fecha error-consentimiento_datos" />
+        <span>
+          El paciente autoriza el tratamiento de sus datos personales y de salud, que son datos sensibles,
+          conforme a la Ley 1581 de 2012 (Habeas Data).
+        </span>
+      </label>
+      <p class="ayuda" id="consentimiento-fecha" hidden></p>
+      <p class="error-campo" id="error-consentimiento_datos" hidden></p>
+    </fieldset>
+
+    <div class="acciones-form">
+      <a class="btn" id="btn-cancelar" href="/pacientes">Cancelar</a>
+      <button class="btn btn-primario" type="submit" id="btn-guardar">{modo === 'crear' ? 'Registrar paciente' : 'Guardar cambios'}</button>
+    </div>
+  </form>
+</main>
+
+<script>
+  import { montarFormularioPaciente } from '../lib/paginas/formulario-paciente';
+  montarFormularioPaciente();
+</script>
