@@ -2,6 +2,7 @@ import codigoApp from '../scripts/app.js?raw'; // ?raw: Vite entrega el archivo 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   ApiError,
+  ESPERA_POR_DEFECTO_S,
   SesionExpiradaError,
   _configurarRedireccion,
   _reiniciarEstado,
@@ -11,6 +12,7 @@ import {
   estaAutenticado,
   login,
   logout,
+  segundosDeEspera,
 } from './api';
 
 // ─── Simulación del navegador ──────────────────────────────────────────────────
@@ -23,10 +25,10 @@ function jwt(nombre: string, segundos = 900): string {
   return `cabecera.${payload}.firma`;
 }
 
-function respuesta(status: number, cuerpo?: unknown): Response {
+function respuesta(status: number, cuerpo?: unknown, cabeceras: Record<string, string> = {}): Response {
   return new Response(cuerpo === undefined ? null : JSON.stringify(cuerpo), {
     status,
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...cabeceras },
   });
 }
 
@@ -276,5 +278,65 @@ describe('login y logout', () => {
 
     await logout();
     expect(llamadas).toEqual([{ url: `${BASE}auth/logout/`, metodo: 'POST', auth: null, cuerpo: { refresh: 'refresh-1' } }]);
+  });
+});
+
+describe('login con demasiados intentos (429)', () => {
+  const DETAIL = 'Demasiados intentos de inicio de sesión. Inténtalo de nuevo en 299 segundos.';
+
+  it('429 con Retry-After: usa la cabecera y muestra el detail tal cual, sin reintentar', async () => {
+    simularFetch(() => respuesta(429, { detail: DETAIL }, { 'Retry-After': '300' }));
+    const err = (await login('ana', 'x').catch((e) => e)) as ApiError;
+
+    expect(err).toBeInstanceOf(ApiError);
+    expect(err.status).toBe(429);
+    expect(err.message).toBe(DETAIL);
+    expect(err.message).not.toMatch(/incorrect/i);
+    expect(err.reintentarEn).toBe(300); // la cabecera manda sobre el número del texto
+    expect(llamadas).toHaveLength(1); // un solo intento: nunca se reintenta
+    expect(estaAutenticado()).toBe(false);
+  });
+
+  it('429 sin Retry-After: usa el número del detail', async () => {
+    simularFetch(() => respuesta(429, { detail: DETAIL }));
+    const err = (await login('ana', 'x').catch((e) => e)) as ApiError;
+
+    expect(err).toBeInstanceOf(ApiError);
+    expect(err.message).toBe(DETAIL);
+    expect(err.reintentarEn).toBe(299);
+    expect(llamadas).toHaveLength(1);
+  });
+
+  it('429 sin cabecera ni número en el detail: espera 60 s', async () => {
+    simularFetch(() => respuesta(429, {}));
+    const err = (await login('ana', 'x').catch((e) => e)) as ApiError;
+    expect(err.reintentarEn).toBe(ESPERA_POR_DEFECTO_S);
+    expect(ESPERA_POR_DEFECTO_S).toBe(60);
+    expect(err.message).toBe('Demasiados intentos. Espera un momento antes de volver a intentarlo');
+    expect(err.message).not.toBe('Error 429');
+  });
+
+  it('un 429 en cualquier ruta privada usa el detail y Retry-After (no "Error 429")', async () => {
+    almacen.set('nutri.refresh', 'refresh-1');
+    simularFetch((l) =>
+      ruta(l) === 'auth/token/refresh/'
+        ? respuesta(200, { access: jwt('a'), refresh: 'r2' })
+        : respuesta(429, { detail: 'Espera 30 segundos.' }, { 'Retry-After': '30' }),
+    );
+    await expect(apiPrivada('pacientes/')).rejects.toMatchObject({ status: 429, message: 'Espera 30 segundos.', reintentarEn: 30 });
+  });
+
+  it('Retry-After que no es un número entero se ignora', () => {
+    expect(segundosDeEspera('Wed, 21 Oct 2026 07:28:00 GMT', 'en 45 segundos')).toBe(45);
+    expect(segundosDeEspera('abc', null)).toBe(60);
+    expect(segundosDeEspera('0', null)).toBe(60);
+    expect(segundosDeEspera(' 120 ', null)).toBe(120);
+  });
+
+  it('el 401 sigue mostrando su mensaje de siempre', async () => {
+    simularFetch(() => respuesta(401, { detail: 'No active account found with the given credentials' }));
+    const err = (await login('ana', 'mala').catch((e) => e)) as ApiError;
+    expect(err.reintentarEn).toBeNull();
+    expect(err).toMatchObject({ status: 401, message: 'Usuario o contraseña incorrectos' });
   });
 });

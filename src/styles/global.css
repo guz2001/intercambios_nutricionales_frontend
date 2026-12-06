@@ -322,6 +322,8 @@ h1, h2, h3, .serif { font-family: var(--font-serif); font-weight: 700; letter-sp
   background: var(--accent-soft); color: var(--accent); border-radius: var(--r-md);
   padding: 0.75rem 1rem; font-weight: 600;
 }
+.error-form:empty { display: none; } /* región viva siempre presente; sin texto no ocupa sitio */
+.espera { text-align: center; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--muted); }
 .aviso {
   background: var(--primary-soft); border-left: 4px solid var(--primary); border-radius: var(--r-md);
   padding: 0.75rem 1rem; margin-top: 1rem; font-weight: 600;

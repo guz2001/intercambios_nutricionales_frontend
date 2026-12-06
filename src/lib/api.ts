@@ -34,16 +34,22 @@ export interface Pagina<T> {
   results: T[];
 }
 
-/** Error de la API con un mensaje en español y, si es un 400, los errores por campo. */
+/**
+ * Error de la API con un mensaje en español y, si es un 400, los errores por campo.
+ * `reintentarEn`: solo en un 429 (demasiados intentos), los segundos que hay que
+ * esperar antes de volver a intentarlo (de la cabecera Retry-After). Si no, null.
+ */
 export class ApiError extends Error {
   readonly status: number;
   readonly campos: ErroresCampos;
+  readonly reintentarEn: number | null;
 
-  constructor(status: number, mensaje: string, campos: ErroresCampos = {}) {
+  constructor(status: number, mensaje: string, campos: ErroresCampos = {}, reintentarEn: number | null = null) {
     super(mensaje);
     this.name = 'ApiError';
     this.status = status;
     this.campos = campos;
+    this.reintentarEn = reintentarEn;
   }
 }
 
@@ -56,6 +62,23 @@ export class SesionExpiradaError extends ApiError {
     super(401, 'Tu sesión expiró, vuelve a iniciar sesión');
     this.name = 'SesionExpiradaError';
   }
+}
+
+/** Espera por defecto si el 429 no dice cuánto esperar. */
+export const ESPERA_POR_DEFECTO_S = 60;
+
+/**
+ * Cuántos segundos esperar tras un 429 (hoy solo lo da el login):
+ *  1. la cabecera Retry-After, si es un número entero de segundos;
+ *  2. si no, el primer número que aparezca en el `detail` ("…en 299 segundos.");
+ *  3. si tampoco, ESPERA_POR_DEFECTO_S.
+ */
+export function segundosDeEspera(retryAfter: string | null, detail: string | null | undefined): number {
+  const cabecera = retryAfter?.trim() ?? '';
+  if (/^\d+$/.test(cabecera) && Number(cabecera) > 0) return Number(cabecera);
+  const enTexto = /\d+/.exec(detail ?? '')?.[0];
+  if (enTexto && Number(enTexto) > 0) return Number(enTexto);
+  return ESPERA_POR_DEFECTO_S;
 }
 
 // ─── Configuración ─────────────────────────────────────────────────────────────
@@ -175,6 +198,7 @@ const MENSAJES: Record<number, string> = {
   401: 'Tu sesión expiró, vuelve a iniciar sesión',
   403: 'No tienes permiso para esta acción',
   404: 'No encontrado',
+  429: 'Demasiados intentos. Espera un momento antes de volver a intentarlo',
 };
 
 async function leerCuerpo(res: Response): Promise<unknown> {
@@ -188,8 +212,22 @@ async function leerCuerpo(res: Response): Promise<unknown> {
   }
 }
 
+/** El `detail` de un cuerpo de error de DRF, si lo trae. */
+function detalle(cuerpo: unknown): string | null {
+  if (cuerpo && typeof cuerpo === 'object' && 'detail' in cuerpo) {
+    const d = (cuerpo as { detail: unknown }).detail;
+    return d == null || d === '' ? null : String(d);
+  }
+  return null;
+}
+
 async function errorDeRespuesta(res: Response): Promise<ApiError> {
   const cuerpo = await leerCuerpo(res);
+  if (res.status === 429) {
+    // Demasiados intentos: el detail del backend ya viene en español y dice cuánto esperar
+    const texto = detalle(cuerpo);
+    return new ApiError(429, texto ?? MENSAJES[429], {}, segundosDeEspera(res.headers.get('Retry-After'), texto));
+  }
   const mensaje = MENSAJES[res.status] ?? (res.status >= 500 ? 'Error del servidor, inténtalo más tarde' : `Error ${res.status}`);
   return new ApiError(res.status, mensaje, res.status === 400 ? erroresDeCampos(cuerpo) : {});
 }
@@ -292,7 +330,12 @@ export async function apiPrivada<T>(ruta: string, opciones: Opciones = {}): Prom
 
 // ─── Sesión ────────────────────────────────────────────────────────────────────
 
-/** Inicia sesión. Con credenciales inválidas lanza ApiError 401 con mensaje en español. */
+/**
+ * Inicia sesión. Hace UNA sola petición y nunca reintenta: cada intento cuenta
+ * para el límite del backend.
+ *  - 401 → ApiError "Usuario o contraseña incorrectos".
+ *  - 429 → ApiError con el `detail` del backend y `reintentarEn` (segundos de espera).
+ */
 export async function login(username: string, password: string): Promise<void> {
   const res = await enviar('auth/token/', { metodo: 'POST', cuerpo: { username, password } });
   if (res.status === 401) throw new ApiError(401, 'Usuario o contraseña incorrectos');

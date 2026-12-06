@@ -1,7 +1,7 @@
 import base from '../layouts/Base.astro?raw';
 import codigoApi from './api.ts?raw';
-import { describe, expect, it } from 'vitest';
-import { DESTINO_POR_DEFECTO, destinoSeguro } from './sesion';
+import { describe, expect, it, vi } from 'vitest';
+import { DESTINO_POR_DEFECTO, destinoSeguro, formatoEspera, guardarBloqueoLogin, leerBloqueoLogin } from './sesion';
 
 describe('destinoSeguro (parámetro next del login)', () => {
   it('acepta rutas internas con su query', () => {
@@ -32,5 +32,31 @@ describe('protección de rutas en Base.astro', () => {
     const clave = /CLAVE_REFRESH = '([^']+)'/.exec(codigoApi)?.[1];
     expect(clave).toBeTruthy();
     expect(base).toContain(`sessionStorage.getItem('${clave}')`);
+  });
+});
+
+describe('cuenta atrás del login bloqueado', () => {
+  it('formatea los segundos como m:ss', () => {
+    expect(formatoEspera(299)).toBe('4:59');
+    expect(formatoEspera(60)).toBe('1:00');
+    expect(formatoEspera(9)).toBe('0:09');
+    expect(formatoEspera(0)).toBe('0:00');
+    expect(formatoEspera(-5)).toBe('0:00');
+    expect(formatoEspera(3600)).toBe('60:00');
+  });
+
+  it('guarda el bloqueo y deja de estar vigente al pasar el tiempo', () => {
+    const almacen = new Map<string, string>();
+    vi.stubGlobal('localStorage', {
+      getItem: (k: string) => almacen.get(k) ?? null,
+      setItem: (k: string, v: string) => void almacen.set(k, v),
+      removeItem: (k: string) => void almacen.delete(k),
+    });
+    const hasta = guardarBloqueoLogin(300, 1_000);
+    expect(hasta).toBe(301_000);
+    expect(leerBloqueoLogin(2_000)).toBe(301_000);
+    expect(leerBloqueoLogin(301_000)).toBeNull();
+    expect(almacen.size).toBe(0); // el bloqueo caducado se limpia
+    vi.unstubAllGlobals();
   });
 });

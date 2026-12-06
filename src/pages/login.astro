@@ -25,7 +25,9 @@ import Base from '../layouts/Base.astro';
     <p class="aviso" id="aviso" role="status" hidden></p>
 
     <form class="form" id="form-login" novalidate>
-      <p class="error-form" id="error-general" role="alert" hidden></p>
+      <!-- Región viva "polite": el lector de pantalla lee el error sin interrumpir.
+           Siempre está en el DOM (vacía = oculta por CSS) para que el anuncio sea fiable. -->
+      <p class="error-form" id="error-general" aria-live="polite" aria-atomic="true"></p>
 
       <div class="campo-form">
         <label for="username">Usuario</label>
@@ -55,7 +57,13 @@ import Base from '../layouts/Base.astro';
         <p class="error-campo" id="error-password" hidden></p>
       </div>
 
-      <button class="btn btn-primario btn-bloque" type="submit" id="btn-entrar">Entrar</button>
+      <button class="btn btn-primario btn-bloque" type="submit" id="btn-entrar" aria-describedby="espera">Entrar</button>
+
+      <!-- Cuenta atrás tras un 429. La visible cambia cada segundo; para no
+           saturar al lector de pantalla, la región viva solo se actualiza al
+           empezar, una vez por minuto y al terminar. -->
+      <p class="espera" id="espera" aria-hidden="true" hidden></p>
+      <p class="sr-only" id="espera-lector" aria-live="polite" aria-atomic="true"></p>
     </form>
 
     <p class="sub login-pie">
@@ -67,7 +75,7 @@ import Base from '../layouts/Base.astro';
 
 <script>
   import { ApiError, estaAutenticado, login } from '../lib/api';
-  import { destinoSeguro } from '../lib/sesion';
+  import { destinoSeguro, formatoEspera, guardarBloqueoLogin, leerBloqueoLogin } from '../lib/sesion';
 
   const params = new URLSearchParams(location.search);
   const destino = destinoSeguro(params.get('next'));
@@ -76,7 +84,50 @@ import Base from '../layouts/Base.astro';
   const boton = document.getElementById('btn-entrar') as HTMLButtonElement;
   const aviso = document.getElementById('aviso') as HTMLParagraphElement;
   const errorGeneral = document.getElementById('error-general') as HTMLParagraphElement;
+  const espera = document.getElementById('espera') as HTMLParagraphElement;
+  const esperaLector = document.getElementById('espera-lector') as HTMLParagraphElement;
   const CAMPOS = ['username', 'password'] as const;
+
+  // ─── Bloqueo por demasiados intentos (429) ────────────────────────────────
+  // El botón se bloquea en cualquier caso (aunque cambie el usuario): el
+  // backend también limita por IP, y así nunca gastamos intentos a ciegas.
+  // Al terminar la cuenta atrás solo se reactiva el botón: NUNCA se reintenta solo.
+  let temporizador: ReturnType<typeof setInterval> | undefined;
+
+  function bloquear(hasta: number) {
+    clearInterval(temporizador);
+    boton.disabled = true;
+    let minutoAnunciado = -1;
+
+    const tick = () => {
+      const restante = Math.ceil((hasta - Date.now()) / 1000);
+      if (restante <= 0) return desbloquear();
+      const texto = `Podrás intentarlo de nuevo en ${formatoEspera(restante)}`;
+      espera.textContent = texto;
+      espera.hidden = false;
+      const minuto = Math.ceil(restante / 60);
+      if (minuto !== minutoAnunciado) {
+        minutoAnunciado = minuto;
+        esperaLector.textContent = texto;
+      }
+    };
+    tick();
+    temporizador = setInterval(tick, 1000); // se recalcula con Date.now(): no se desfasa si la pestaña duerme
+  }
+
+  function desbloquear() {
+    clearInterval(temporizador);
+    leerBloqueoLogin(); // limpia el bloqueo caducado de localStorage
+    boton.disabled = false;
+    espera.hidden = true;
+    espera.textContent = '';
+    errorGeneral.textContent = ''; // el "inténtalo en N segundos" ya no es cierto
+    esperaLector.textContent = 'Ya puedes intentarlo de nuevo.';
+  }
+
+  // Si se recarga durante un bloqueo, se mantiene la cuenta atrás (sin intentar nada)
+  const bloqueoPrevio = leerBloqueoLogin();
+  if (bloqueoPrevio) bloquear(bloqueoPrevio);
 
   if (params.get('expirada')) mostrarAviso('Tu sesión expiró, vuelve a iniciar sesión.');
   else if (params.get('salida')) mostrarAviso('Cerraste sesión.');
@@ -99,12 +150,10 @@ import Base from '../layouts/Base.astro';
   function limpiarErrores() {
     CAMPOS.forEach((c) => errorCampo(c, ''));
     errorGeneral.textContent = '';
-    errorGeneral.hidden = true;
   }
 
   function errorFormulario(texto: string) {
     errorGeneral.textContent = texto;
-    errorGeneral.hidden = false;
   }
 
   function cargando(si: boolean) {
@@ -115,6 +164,7 @@ import Base from '../layouts/Base.astro';
 
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
+    if (leerBloqueoLogin()) return; // bloqueado: ni siquiera se envía (cada intento cuenta)
     limpiarErrores();
 
     const datos = new FormData(form);
@@ -136,6 +186,12 @@ import Base from '../layouts/Base.astro';
       location.replace(destino);
     } catch (err) {
       cargando(false);
+      if (err instanceof ApiError && err.status === 429) {
+        // 429: el detail del backend tal cual (no es "contraseña incorrecta")
+        errorFormulario(err.message);
+        bloquear(guardarBloqueoLogin(err.reintentarEn ?? 60));
+        return;
+      }
       if (err instanceof ApiError) {
         const { campos } = err;
         let pintado = false;
