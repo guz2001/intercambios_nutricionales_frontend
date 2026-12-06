@@ -34,20 +34,27 @@ Para agregar un nutriente: añade una fila en `SECCIONES` con el **nombre de cam
 | Función | Petición | Devuelve |
 |---|---|---|
 | `getJSON(path, opts)` | `fetch(API_BASE_URL + path)`; lanza error si `!res.ok`; devuelve `null` en 204 | JSON |
-| `fetchAlimentos({q, grupo_id, poblacion})` | `GET alimentos/?…` | Array normalizado; guarda `estado.total` (= `count`) |
+| `fetchAlimentos({q, grupo_id, poblacion, page})` | `GET alimentos/?…&page=` | `{ items, count, hayMas }` (items normalizados; `hayMas` = hay `next`) |
 | `fetchDetalle(id)` | `GET alimentos/:id/` | Alimento normalizado |
 | `fetchGrupos(poblacion)` | `GET grupos/?poblacion=` | Array de `{id, nombre}` |
-| `fetchGuardados()` | `GET guardados/` | `[{ id, alimento, cantidad }]` |
-| `postGuardado(alimento, cantidad)` | `POST guardados/` `{alimento_id, cantidad}` | — |
-| `patchGuardado(id, cantidad)` | `PATCH guardados/:id/` `{cantidad}` | — (**no verificado**) |
-| `deleteGuardado(id)` | `DELETE guardados/:id/` | — |
-| `fetchTotales()` | `GET guardados/total/` | `{kcal, proteina_g, grasa_total_g, cho_g, porcion_g, items}` en números |
 
 `resultados(d)` acepta tanto un array como `{results: [...]}`.
 
+### Mi lista (`localStorage`, clave `nutri.lista`)
+
+El backend no tiene `/api/guardados/` (404), así que estas funciones trabajan en el dispositivo. Son `async` para poder cambiarlas por llamadas al API sin tocar el resto.
+
+| Función | Qué hace |
+|---|---|
+| `fetchGuardados()` | Lee la lista: `[{ id, alimento, cantidad }]` (descarta entradas corruptas) |
+| `postGuardado(alimento, cantidad)` | Agrega; si el alimento ya estaba, **suma** `cantidad` |
+| `patchGuardado(id, cantidad)` | Cambia la cantidad (botones + y −) |
+| `deleteGuardado(id)` / `vaciarGuardados()` | Quita una fila / toda la lista |
+| `fetchTotales()` | Suma `kcal, proteina_g, grasa_total_g, cho_g, porcion_g` × cantidad; `items` = nº de filas |
+
 ### `normalizar(alimento)`
 
-Se aplica a todo alimento recibido (también a los de `guardados`). Hace dos cosas:
+Se aplica a todo alimento recibido (también a los de la lista). Hace dos cosas:
 
 1. **Alias de campos:** si falta `vit_a_er`, `ac_pantotenico_mg`, `vit_b12_mcg` o `vit_c_mg` pero existe el nombre del mock (`vita_er`, `pantotenico_mg`, `vitb12_mcg`, `vitc_mg`), copia el valor.
 2. **Decimales-texto → número** en los campos cuyo nombre cumple `ES_NUMERICO` (`kcal`, `*_g`, `*_mg`, `*_mcg`, `*_er`).
@@ -56,7 +63,7 @@ Se aplica a todo alimento recibido (también a los de `guardados`). Hace dos cos
 
 ### Modo mock
 
-Con `USE_MOCK` cada función usa `src/mock/*` y, para guardados, `localStorage` (`nutri.guardados.mock`) con la misma forma `{id, alimento, cantidad}`. `postGuardado` mock **suma** `cantidad` si el alimento ya estaba.
+Con `USE_MOCK` las funciones de alimentos y grupos usan `src/mock/*` (los grupos se filtran por población igual que en el backend). Mi lista funciona igual en ambos modos.
 
 ## 3. Utilidades
 
@@ -67,17 +74,21 @@ Con `USE_MOCK` cada función usa `src/mock/*` y, para guardados, `localStorage` 
 | `num(v)` | Formato `es`: hasta 1 decimal; hasta 2 si \|v\| < 1 (p. ej. `0,01`) |
 | `val(v, unidad)` | `"12 g"`; devuelve `—` si es nulo o no numérico (el cero **sí** se muestra: `0 g`) |
 | `factor(a, g)`, `escalado(a, key, g)` | Escalan a la cantidad elegida: `valor × gramos / porcion_g` (los valores del API son por porción de referencia) |
+| `kcal(v)`, `kcalPor(a, porciones)` | kcal redondeadas; `—` si el alimento no tiene el dato |
+| `porcionTxt(a)` | `"5 g · 1 cuchara sopera"` (`porcion_g` en gramos + `unidad_medida` como medida casera) |
+| `r3(n)` | Redondeo a 3 decimales |
 | `toast(msg)` | Aviso temporal de 2,2 s (`role="status"`) |
 
 ## 4. Buscar y Detalle
 
 | Función | Descripción |
 |---|---|
-| `buscarYRenderizar()` | Muestra *skeleton*, pide alimentos, pinta; si falla, muestra error con botón **Reintentar** |
+| `buscarYRenderizar()` | Muestra *skeleton*, pide la página 1, pinta; si falla, muestra error con botón **Reintentar**. Descarta la respuesta si entretanto se lanzó otra búsqueda (contador `peticion`) |
+| `verMas()` | Pide la página siguiente y la añade a la lista (sin repetir ids) |
 | `buscarConDebounce()` | Espera 300 ms tras la última tecla |
-| `renderizarLista()` | Tarjetas y contador ("Mostrando N de total" si hay más páginas) |
-| `cargarGrupos()` | Reconstruye los chips de grupo para la población actual y reinicia `grupoId` |
-| `elegirAlimento(id)` | Pide el detalle. Si `estado.eligiendo` está activo, lo asigna a la comparación; si no, abre Detalle |
+| `renderizarLista()` | Tarjetas, contador ("Mostrando N de total") y botón "Ver más alimentos" si hay más páginas |
+| `cargarGrupos()` | Reconstruye los chips de grupo para la población actual y reinicia `grupoId` (también descarta respuestas viejas) |
+| `elegirAlimento(id)` | Pide el detalle. Si `estado.eligiendo` está activo, lo asigna a la comparación y reemplaza `#buscar` por `#comparar` en el historial; si no, abre Detalle |
 | `opcionesCalc(a)` | Opciones de la calculadora (½, 1, 100 g, 2 porciones; omite "100 g" si la porción ya es 100) |
 | `renderizarDetalle()` | Construye el detalle completo |
 | `pintarValores()` | Recalcula solo números, chips activos, pista "= N porciones" y texto del botón Agregar |
@@ -94,13 +105,13 @@ La entrada de gramos acepta coma o punto, entre 0 y 10 000 g; valores no válido
 
 | Función | Descripción |
 |---|---|
-| `cargarGuardados()` | Pide guardados y totales en paralelo, actualiza el contador y, si Mi lista está visible, la repinta |
-| `agregarALista(alimento, gramos)` | `cantidad = gramos / porcion_g` (3 decimales) → `POST` → `cargarGuardados()` → aviso |
-| `totales()` | Lee `estado.totales` del backend y calcula el reparto de energía con Atwater (4/4/9 kcal/g) |
+| `cargarGuardados()` | Lee la lista y los totales, actualiza el contador y, si Mi lista está visible, la repinta |
+| `agregarALista(alimento, gramos)` | `cantidad = gramos / porcion_g` (3 decimales) → `postGuardado` → `cargarGuardados()` → aviso |
+| `totales()` | Lee `estado.totales` y calcula el reparto de energía con Atwater (4/4/9 kcal/g) |
 | `renderizarLista_()` | Tarjeta de totales, barra de macros y una fila por guardado (el sufijo `_` evita chocar con `renderizarLista` de Buscar) |
 | `imprimirLista()` | Rellena `#hoja-impresion` y llama a `window.print()` |
 
-Las acciones de fila (`+`, `−`, quitar, vaciar) llaman al backend y **siempre** terminan en `cargarGuardados()`. `−` se deshabilita cuando `cantidad − 1 ≤ 0`. Vaciar envía un `DELETE` por fila.
+Las acciones de fila (`+`, `−`, quitar, vaciar) **siempre** terminan en `cargarGuardados()`. `−` se deshabilita cuando `cantidad − 1 ≤ 0`. Vaciar pide confirmación y llama a `vaciarGuardados()`.
 
 ## 7. Ajustes
 
@@ -113,7 +124,7 @@ Objeto `ajustes = { fs, tema }`, guardado en `localStorage` (`nutri.ajustes`).
 
 | Función | Descripción |
 |---|---|
-| `navegar(vista)` | Cambia el hash (o repinta si ya es el actual) |
+| `navegar(vista, reemplazar)` | Cambia el hash (o repinta si ya es el actual). Con `reemplazar=true` no crea entrada en el historial |
 | `mostrar(vista)` | Aplica guardas, alterna `hidden`, marca la pestaña activa, ajusta títulos y hace *scroll* arriba |
 | `registrarEventos()` | Todos los listeners (delegados en contenedores) |
 | `init()` | Ajustes → eventos → vista inicial → grupos → alimentos → guardados |

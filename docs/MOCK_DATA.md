@@ -46,7 +46,7 @@ Cada objeto del array `alimentos` tiene 32 campos:
     nombre:      string,   // nombre del grupo
   },
   porcion_g:     number,   // tamaño de la porción de referencia
-  unidad_medida: string,   // "g" o "ml"
+  unidad_medida: string,   // medida casera, p. ej. "1 taza" o "g"
   poblacion:     string,   // ver valores válidos abajo
 
   // ── Energía y macronutrientes ────────────────────────────
@@ -95,9 +95,7 @@ Cada objeto del array `alimentos` tiene 32 campos:
 | `"niños"` | Pensado específicamente para niños (ej: banano, que se menciona como alimento infantil) |
 | `"menores_de_dos_anios"` | Para lactantes y primera infancia |
 
-> **Regla de negocio:** `filtrarMocks()` trata `"niños_y_adultos"` como un comodín. Si el usuario filtra por `"adultos"`, los alimentos con `poblacion: "niños_y_adultos"` también aparecen.
->
-> ⚠️ **Dato pendiente de corregir:** solo "Pan integral" usa `niños_y_adultos`; "Lenteja cocida" todavía dice `ninos_y_adultos` (sin ñ), así que en modo mock no coincide con ningún filtro y no aparece.
+> **Regla de negocio:** `filtrarMocks()` usa la misma tabla `POBLACIONES_EQUIVALENTES` que el backend (`apps/alimentos/filters.py`): `niños` incluye `niños_y_adultos`; `adultos` incluye `niños_y_adultos`; `niños_y_adultos` incluye `niños`, `adultos` y `niños_y_adultos`; `menores_de_dos_anios` es exacto.
 
 ---
 
@@ -105,14 +103,14 @@ Cada objeto del array `alimentos` tiene 32 campos:
 
 | # | Nombre | Grupo | Población | Porción |
 |---|---|---|---|---|
-| 1 | Leche entera | Lácteos | adultos | 240 ml |
-| 2 | Leche descremada | Lácteos | adultos | 240 ml |
+| 1 | Leche entera | Lácteos | adultos | 240 g · 1 taza |
+| 2 | Leche descremada | Lácteos | adultos | 240 g · 1 taza |
 | 3 | Arroz blanco cocido | Cereales y derivados | adultos | 180 g |
-| 4 | Pan integral | Cereales y derivados | ninos_y_adultos | 30 g |
+| 4 | Pan integral | Cereales y derivados | niños_y_adultos | 30 g |
 | 5 | Pechuga de pollo cocida | Carnes | adultos | 100 g |
 | 6 | Huevo entero cocido | Huevos | adultos | 60 g |
-| 7 | Banano maduro | Frutas | ninos | 100 g |
-| 8 | Lenteja cocida | Leguminosas | ninos_y_adultos | 100 g |
+| 7 | Banano maduro | Frutas | niños | 100 g |
+| 8 | Lenteja cocida | Leguminosas | niños_y_adultos | 100 g |
 
 Los valores nutricionales son aproximaciones reales basadas en tablas INCAP y USDA.
 
@@ -154,11 +152,9 @@ const coincideTexto = !q || a.nombre.toLowerCase().includes(q.toLowerCase());
 // Filtro de grupo: compara IDs como número
 const coincideGrupo = !grupo_id || a.grupo.id === Number(grupo_id);
 
-// Filtro de población: acepta match exacto O "ninos_y_adultos"
+// Filtro de población: misma regla que el backend
 const coincidePoblacion =
-  !poblacion ||
-  a.poblacion === poblacion ||
-  a.poblacion === 'ninos_y_adultos';
+  !poblacion || (POBLACIONES_EQUIVALENTES[poblacion] || [poblacion]).includes(a.poblacion);
 ```
 
 Los tres filtros se aplican con AND: el alimento debe cumplir los tres para aparecer.
@@ -179,7 +175,7 @@ Los tres filtros se aplican con AND: el alimento debe cumplir los tres para apar
   grupo: { id: 5, nombre: "Frutas" },
   porcion_g: 100,
   unidad_medida: "g",
-  poblacion: "ninos_y_adultos",
+  poblacion: "niños_y_adultos",
   kcal: 160,
   proteina_g: 2.0,
   cho_g: 8.5,
@@ -246,10 +242,10 @@ Lo que el frontend recibe del backend (y que el mock no reproduce tal cual):
 | Ác. pantoténico | `pantotenico_mg` | `ac_pantotenico_mg` | `normalizar()` (alias) |
 | Vitamina B12 | `vitb12_mcg` | `vit_b12_mcg` | `normalizar()` (alias) |
 | Vitamina C | `vitc_mg` | `vit_c_mg` | `normalizar()` (alias) |
-| Grupos | Siempre los 6 | `/grupos/?poblacion=` filtra por población | `cargarGrupos()` |
-| Guardados | `localStorage` (`nutri.guardados.mock`) | `/guardados/` y `/guardados/total/` | `postGuardado`, `fetchTotales`… |
+| Grupos | Los 6, filtrados por población | `/grupos/?poblacion=` filtra por población | `fetchGrupos()` |
+| Paginación | Sin paginar | 20 por página (`next`) | `fetchAlimentos()` / "Ver más alimentos" |
 
-El mock de guardados devuelve la misma forma que el backend: `{ id, alimento, cantidad }`, donde `cantidad` es el número de porciones de referencia.
+Mi lista no depende del modo: siempre se guarda en `localStorage` (`nutri.lista`) con la forma `{ id, alimento, cantidad }`, donde `cantidad` es el número de porciones de referencia.
 
 ### Checklist para el desarrollador del backend
 
@@ -259,8 +255,8 @@ El mock de guardados devuelve la misma forma que el backend: `{ id, alimento, ca
 - [ ] Los valores cero o nulos llegan como `0`/`null` (el frontend muestra `—` solo para nulos; el cero se muestra como `0 g`)
 - [ ] `q`, `grupo_id` y `poblacion` funcionan de forma combinada (AND lógico)
 - [ ] `GET /api/grupos/?poblacion=` devuelve `{ id, nombre }` en el orden deseado
-- [ ] `POST /api/guardados/` acepta `{ alimento_id, cantidad }` y define qué pasa si el alimento ya estaba guardado (¿suma o duplica?)
-- [ ] `DELETE /api/guardados/:id/` responde 204
-- [ ] `GET /api/guardados/total/` devuelve `kcal, proteina_g, grasa_total_g, cho_g, porcion_g, items`
-- [ ] **Por confirmar:** `PATCH /api/guardados/:id/` con `{ cantidad }` (lo usan los botones + y − de Mi lista)
+- [ ] *(Futuro, hoy da 404)* `POST /api/guardados/` acepta `{ alimento_id, cantidad }` y define qué pasa si el alimento ya estaba guardado (¿suma o duplica?)
+- [ ] *(Futuro)* `DELETE /api/guardados/:id/` responde 204
+- [ ] *(Futuro)* `GET /api/guardados/total/` devuelve `kcal, proteina_g, grasa_total_g, cho_g, porcion_g, items`
+- [ ] *(Futuro)* `PATCH /api/guardados/:id/` con `{ cantidad }` (lo usan los botones + y − de Mi lista)
 - [ ] CORS permite el origen del frontend si no se usa el proxy (en desarrollo, `/api` ya se reenvía a `BACKEND_URL`)

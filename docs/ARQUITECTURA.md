@@ -29,7 +29,7 @@ Cada vista es un `<main data-vista="…">`. El *router* es por hash (`#buscar`, 
         └────┬─────┘            └────┬─────┘            └─────┬─────┘
              │ nav                   │ Agregar                │ tarjeta
              ▼                       ▼                        ▼
-        ┌──────────┐            toast + POST             ┌───────────┐
+        ┌──────────┐            toast + localStorage     ┌───────────┐
         │  lista   │◄──────────── guardados ─────────────│ comparar  │
         └────┬─────┘                                     └───────────┘
              │ Imprimir/PDF → window.print()
@@ -38,31 +38,31 @@ Cada vista es un `<main data-vista="…">`. El *router* es por hash (`#buscar`, 
         └──────────┘
 ```
 
-**Guardas** (`mostrar()`): `#detalle` sin alimento elegido y `#comparar` sin A y B redirigen a `#buscar` (p. ej. al recargar la página). La barra inferior solo se muestra en Buscar y Mi lista.
+**Guardas** (`mostrar()`): `#detalle` sin alimento elegido y `#comparar` sin A y B redirigen a `#buscar` (p. ej. al recargar la página) y la URL se corrige con `history.replaceState`. Salir de Buscar cancela la elección para comparar. La barra inferior solo se muestra en Buscar y Mi lista.
 
 ## Flujo de datos
 
 1. `init()` → carga ajustes → registra eventos → pinta la vista según el hash → `cargarGrupos()` → `buscarYRenderizar()` → `cargarGuardados()`.
 2. Cambiar **población** recarga los grupos (`/grupos/?poblacion=`), reinicia el grupo a "Todos" y vuelve a buscar.
-3. Escribir en el buscador dispara la búsqueda con *debounce* de 300 ms.
+3. Escribir en el buscador dispara la búsqueda con *debounce* de 300 ms. Las respuestas de búsquedas anteriores que lleguen tarde se descartan. "Ver más alimentos" pide la página siguiente (20 por página).
 4. Elegir un alimento pide `/alimentos/:id/` y abre el detalle; la calculadora solo recalcula números en el DOM (no recrea el `input`, para conservar el foco).
-5. **Agregar** → `POST /guardados/` → `cargarGuardados()` (lista + totales) → actualiza el contador de la barra inferior.
+5. **Agregar** → `postGuardado()` (localStorage) → `cargarGuardados()` (lista + totales) → actualiza el contador de la barra inferior.
 
 ## Estado (`estado` en `app.js`)
 
 | Campo | Contenido |
 |---|---|
 | `poblacion`, `busqueda`, `grupoId` | Filtros de la vista Buscar |
-| `alimentos`, `total` | Resultados y `count` de la paginación |
+| `alimentos`, `total`, `pagina`, `hayMas` | Resultados acumulados, `count` y estado de la paginación |
 | `actual`, `gramos` | Alimento en detalle y cantidad de la calculadora |
 | `comp.a`, `comp.b`, `eligiendo` | Comparación y qué lado se está eligiendo |
-| `guardados`, `totales` | Datos del backend (`/guardados/`, `/guardados/total/`) |
+| `guardados`, `totales` | Mi lista y sus totales (de `localStorage`) |
 
-La **fuente de verdad de la lista de trabajo es el backend**; el frontend no calcula totales propios (solo el reparto porcentual de energía, ver `docs/APP_JS.md`).
+La lista de trabajo vive en `localStorage` (clave `nutri.lista`) porque `nutricio_backend` aún no tiene `/api/guardados/`. Los totales y el reparto de energía se calculan en `app.js`.
 
 ## Capa de datos y modo mock
 
-Todas las llamadas pasan por `getJSON()` y por las funciones `fetch*`, `postGuardado`, `patchGuardado`, `deleteGuardado`. Con `PUBLIC_USE_MOCK=true` cada función tiene una rama local que devuelve **la misma forma** que el backend (los guardados mock se guardan en `localStorage`, clave `nutri.guardados.mock`). Así hay un único camino de renderizado para ambos modos.
+Todas las llamadas al API pasan por `getJSON()` y por las funciones `fetch*`. Con `PUBLIC_USE_MOCK=true` cada una tiene una rama local que devuelve **la misma forma** que el backend. Así hay un único camino de renderizado para ambos modos. Las funciones de Mi lista (`fetchGuardados`, `postGuardado`, `patchGuardado`, `deleteGuardado`, `vaciarGuardados`, `fetchTotales`) usan `localStorage` en ambos modos.
 
 `normalizar()` es el único punto que adapta el JSON del backend: decimales-texto → número y alias de nombres de campo. Si el backend cambia un nombre, se corrige ahí.
 
@@ -81,5 +81,5 @@ Todas las llamadas pasan por `getJSON()` y por las funciones `fetch*`, `postGuar
 ## Riesgos conocidos al evolucionar
 
 - Los `id`/`data-*` de `index.astro` son el contrato con `app.js`. Renombrarlos sin actualizar el JS falla en silencio.
-- Cualquier acción que cambie la lista debe terminar en `cargarGuardados()`; si no, la lista y el contador quedan desfasados del servidor.
-- Ver `docs/CAMBIOS_FRONTEND.md` §4 para los puntos pendientes (PATCH, paginación, duplicados).
+- Cualquier acción que cambie la lista debe terminar en `cargarGuardados()`; si no, la lista y el contador quedan desfasados de lo guardado.
+- Ver `docs/CAMBIOS_FRONTEND.md` §4 para los puntos pendientes (API de guardados, subgrupo, impresión).

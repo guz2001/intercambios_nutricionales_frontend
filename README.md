@@ -127,11 +127,13 @@ En desarrollo, `astro.config.mjs` reenvía `/api/*` a `BACKEND_URL`, así que no
 
 ### Endpoints consumidos
 
-`GET /api/alimentos/?q=&grupo_id=&poblacion=` · `GET /api/alimentos/:id/` · `GET /api/grupos/?poblacion=` · `GET|POST /api/guardados/` · `DELETE /api/guardados/:id/` · `GET /api/guardados/total/` · `PATCH /api/guardados/:id/` (por confirmar).
+`GET /api/alimentos/?q=&grupo_id=&poblacion=&page=` · `GET /api/alimentos/:id/` · `GET /api/grupos/?poblacion=`.
+
+Las listas vienen paginadas de 20 en 20; el botón **"Ver más alimentos"** pide la página siguiente.
 
 Detalle del contrato, convenciones y pendientes: [docs/CAMBIOS_FRONTEND.md](docs/CAMBIOS_FRONTEND.md) y [docs/MOCK_DATA.md](docs/MOCK_DATA.md).
 
-> La lista de trabajo ("Mi lista") vive en el backend (`/guardados/`). Solo los **ajustes de lectura** (tema y tamaño de letra) se guardan en el dispositivo (`localStorage`).
+> La lista de trabajo ("Mi lista") y los **ajustes de lectura** se guardan en el dispositivo (`localStorage`, claves `nutri.lista` y `nutri.ajustes`): `nutricio_backend` todavía no tiene `/api/guardados/` (responde 404).
 
 ## Documentación adicional
 
