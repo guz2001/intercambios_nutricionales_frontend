@@ -48,9 +48,15 @@ const lupa = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke
           </svg>
           <span class="marca-nombre">NutriConsulta</span>
         </div>
-        <button class="btn-icono" data-ir="ajustes" aria-label="Ajustes de lectura">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>
-        </button>
+        <div class="topbar-acciones">
+          <!-- Área privada: /pacientes pide iniciar sesión si no la hay. El catálogo sigue siendo público. -->
+          <a class="btn-icono" href="/pacientes" aria-label="Pacientes (requiere iniciar sesión)" title="Pacientes">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>
+          </a>
+          <button class="btn-icono" data-ir="ajustes" aria-label="Ajustes de lectura">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>
+          </button>
+        </div>
       </div>
 
       <h1 class="titulo-vista" id="titulo-buscar">Buscar alimento</h1>

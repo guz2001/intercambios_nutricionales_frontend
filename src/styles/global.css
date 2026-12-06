@@ -307,6 +307,52 @@ h1, h2, h3, .serif { font-family: var(--font-serif); font-weight: 700; letter-sp
 .prev { background: var(--surface); border: 1.5px solid var(--border); border-radius: var(--r-lg); padding: 1rem; }
 .prev .tarjeta-nombre { font-size: 1.375rem; }
 
+/* ─── FORMULARIOS (login, pacientes) ─────────────────────── */
+.form { display: grid; gap: 1rem; margin-top: 1.25rem; }
+.campo-form { display: grid; gap: 0.35rem; }
+.campo-form label { font-weight: 600; font-size: 0.9375rem; }
+.campo-form input, .campo-form select, .campo-form textarea {
+  width: 100%; min-height: var(--tap); padding: 0.6rem 0.9rem; border-radius: var(--r-md);
+  border: 1.5px solid var(--border); background: var(--surface); font-size: 1rem;
+}
+.campo-form input:focus, .campo-form select:focus, .campo-form textarea:focus { border-color: var(--primary); outline-offset: 0; }
+.campo-form [aria-invalid] { border-color: var(--accent); }
+.error-campo { color: var(--accent); font-size: 0.875rem; font-weight: 600; }
+.error-form {
+  background: var(--accent-soft); color: var(--accent); border-radius: var(--r-md);
+  padding: 0.75rem 1rem; font-weight: 600;
+}
+.aviso {
+  background: var(--primary-soft); border-left: 4px solid var(--primary); border-radius: var(--r-md);
+  padding: 0.75rem 1rem; margin-top: 1rem; font-weight: 600;
+}
+.btn-bloque { width: 100%; min-height: 3.25rem; }
+.btn[aria-busy='true'], .btn:disabled { cursor: progress; }
+
+/* ─── LOGIN ──────────────────────────────────────────────── */
+.login { max-width: 26rem; padding-top: 2.5rem; }
+.login-marca { margin-bottom: 1.75rem; text-decoration: none; color: inherit; }
+.login-pie { margin-top: 1.5rem; line-height: 1.6; }
+.login-pie a { color: var(--primary); font-weight: 600; }
+a.btn-icono { color: inherit; }
+
+/* ─── CABECERA PRIVADA ───────────────────────────────────── */
+.cab-privada { background: var(--surface); border-bottom: 1px solid var(--border); }
+.cab-privada-in {
+  max-width: var(--col); margin: 0 auto; padding: 0.6rem 1rem;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem;
+}
+.cab-privada .marca { text-decoration: none; color: inherit; margin-right: auto; }
+.cab-enlaces { display: flex; gap: 0.25rem; order: 3; width: 100%; }
+.cab-enlaces a {
+  min-height: var(--tap); padding: 0 0.9rem; border-radius: var(--r-md); display: inline-flex; align-items: center;
+  font-weight: 600; color: var(--muted); text-decoration: none;
+}
+.cab-enlaces a[aria-current='page'] { background: var(--primary-soft); color: var(--text); }
+.cab-usuario { display: flex; align-items: center; gap: 0.75rem; }
+.cab-nombre { font-weight: 600; font-size: 0.9375rem; max-width: 12rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.topbar-acciones { display: flex; gap: 0.5rem; }
+
 /* ─── TOAST ──────────────────────────────────────────────── */
 .toast {
   position: fixed; left: 50%; bottom: 9rem; transform: translate(-50%, 1rem); opacity: 0;
@@ -321,6 +367,8 @@ h1, h2, h3, .serif { font-family: var(--font-serif); font-weight: 700; letter-sp
   .vista { padding-top: 2rem; }
   /* Con ratón no hay gesto de deslizar: los chips pasan a varias líneas en vez de quedar ocultos */
   .chips { flex-wrap: wrap; overflow-x: visible; }
+  /* La cabecera privada cabe en una sola línea */
+  .cab-enlaces { order: 0; width: auto; }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 

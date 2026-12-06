@@ -1,0 +1,16 @@
+---
+/**
+ * /pacientes — Ruta privada. En la Fase 2 solo comprueba la sesión y muestra la
+ * cabecera; el listado, la búsqueda y los filtros llegan en la Fase 3.
+ */
+import Base from '../../layouts/Base.astro';
+import CabeceraPrivada from '../../components/CabeceraPrivada.astro';
+---
+
+<Base titulo="Pacientes" privada>
+  <CabeceraPrivada actual="pacientes" />
+  <main class="vista sin-nav">
+    <h1 class="titulo-vista">Pacientes</h1>
+    <p class="sub">Aquí aparecerá el listado de tus pacientes.</p>
+  </main>
+</Base>
