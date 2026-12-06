@@ -1,0 +1,36 @@
+---
+/**
+ * CabeceraPrivada.astro — Barra superior de las páginas con sesión:
+ * marca, enlaces (Catálogo / Pacientes), nombre de la nutricionista y "Cerrar sesión".
+ * El nombre lo pinta src/lib/sesion.ts con /auth/me/.
+ */
+interface Props {
+  actual?: 'pacientes';
+}
+const { actual } = Astro.props;
+---
+
+<header class="cab-privada">
+  <div class="cab-privada-in">
+    <a class="marca" href="/" aria-label="NutriConsulta, ir al catálogo">
+      <svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M12 2C12 2 4 6.5 4 13.5 4 18 7.6 21.5 12 21.5S20 18 20 13.5C20 6.5 12 2 12 2Z" fill="var(--primary)"></path>
+        <path d="M12 21V11m0 0s-3-2-5-.5" stroke="var(--bg)" stroke-width="1.8" stroke-linecap="round" fill="none"></path>
+      </svg>
+      <span class="marca-nombre">NutriConsulta</span>
+    </a>
+    <nav class="cab-enlaces" aria-label="Secciones">
+      <a href="/">Catálogo</a>
+      <a href="/pacientes" aria-current={actual === 'pacientes' ? 'page' : undefined}>Pacientes</a>
+    </nav>
+    <div class="cab-usuario">
+      <span class="cab-nombre" id="nombre-usuario" aria-live="polite"></span>
+      <button class="btn" type="button" id="btn-logout">Cerrar sesión</button>
+    </div>
+  </div>
+</header>
+
+<script>
+  import { montarCabecera } from '../lib/sesion';
+  montarCabecera();
+</script>
