@@ -15,7 +15,7 @@ export default defineConfig({
       proxy: {
         '/api': { target: BACKEND, changeOrigin: true },
       },
-      allowedHosts: ['ablaze-acorn-retiree.ngrok-free.dev'],
+      allowedHosts: [],
     },
   },
 });

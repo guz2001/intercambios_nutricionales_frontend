@@ -6,12 +6,13 @@
  * 3. Utilidades             7. Ajustes
  * 4. Buscar y Detalle       8. Router + init
  *
- * Contrato con nutricio_backend (DRF, listas paginadas en `results`):
- *   GET    /api/alimentos/?q=&grupo_id=&poblacion=
+ * Contrato con nutricio_backend (DRF, listas paginadas de 20 en `results`):
+ *   GET    /api/alimentos/?q=&grupo_id=&poblacion=&page=
  *   GET    /api/alimentos/:id/
  *   GET    /api/grupos/?poblacion=
- *   GET|POST /api/guardados/   (POST {alimento_id, cantidad})
- *   DELETE /api/guardados/:id/      GET /api/guardados/total/
+ *
+ * "Mi lista" se guarda en localStorage: el backend todavía no expone
+ * /api/guardados/ (responde 404). Cuando exista, se conecta en la sección 2.
  */
 
 import { grupos as gruposMock } from '../mock/grupos.js';
@@ -60,9 +61,11 @@ const estado = {
   gramos: 0, // cantidad elegida en la calculadora
   comp: { a: null, b: null },
   eligiendo: null, // 'a' | 'b' cuando buscar sirve para elegir comparación
-  guardados: [], // backend: [{ id, alimento, cantidad }]
-  totales: null, // backend: /guardados/total/
+  guardados: [], // [{ id, alimento, cantidad }] — cantidad en porciones de referencia
+  totales: null,
   total: 0, // count de la paginación
+  pagina: 1,
+  hayMas: false,
 };
 
 // ─── 2. API ────────────────────────────────────────────────────────────────────
@@ -94,7 +97,6 @@ function normalizar(a) {
 }
 
 const resultados = (d) => (Array.isArray(d) ? d : d?.results ?? []);
-const JSON_HEADERS = { Accept: 'application/json', 'Content-Type': 'application/json' };
 
 async function getJSON(path, opts = {}) {
   const res = await fetch(API_BASE_URL + path, { ...opts, headers: { Accept: 'application/json', ...opts.headers } });
@@ -102,15 +104,24 @@ async function getJSON(path, opts = {}) {
   return res.status === 204 ? null : res.json(); // DELETE responde 204 sin cuerpo
 }
 
-async function fetchAlimentos({ q, grupo_id, poblacion }) {
-  if (USE_MOCK) return filtrarMocks({ q, grupo_id, poblacion }).map(normalizar);
+/* Devuelve una página: { items, count, hayMas } */
+async function fetchAlimentos({ q, grupo_id, poblacion, page = 1 }) {
+  if (USE_MOCK) {
+    const items = filtrarMocks({ q, grupo_id, poblacion }).map(normalizar);
+    return { items, count: items.length, hayMas: false };
+  }
   const p = new URLSearchParams();
   if (q) p.set('q', q);
   if (grupo_id) p.set('grupo_id', grupo_id);
   if (poblacion) p.set('poblacion', poblacion);
+  if (page > 1) p.set('page', page);
   const data = await getJSON(`alimentos/?${p.toString()}`);
-  estado.total = Array.isArray(data) ? data.length : data.count;
-  return resultados(data).map(normalizar);
+  const items = resultados(data).map(normalizar);
+  return {
+    items,
+    count: Array.isArray(data) ? data.length : data.count,
+    hayMas: !Array.isArray(data) && Boolean(data.next),
+  };
 }
 
 async function fetchDetalle(id) {
@@ -120,60 +131,64 @@ async function fetchDetalle(id) {
 
 /* Los grupos dependen de la población seleccionada */
 async function fetchGrupos(poblacion) {
-  if (USE_MOCK) return gruposMock;
+  if (USE_MOCK) {
+    /* Igual que el backend: solo grupos con algún alimento apto para la población */
+    const ids = new Set(filtrarMocks({ poblacion }).map((a) => a.grupo.id));
+    return gruposMock.filter((g) => ids.has(g.id));
+  }
   return resultados(await getJSON(`grupos/?poblacion=${encodeURIComponent(poblacion)}`));
 }
 
-/* ── Guardados (lista de trabajo). Mock: localStorage con la misma forma que el backend ── */
-const LS_MOCK = 'nutri.guardados.mock';
-const leerMock = () => { try { return JSON.parse(localStorage.getItem(LS_MOCK) || '[]'); } catch { return []; } };
-const escribirMock = (l) => { try { localStorage.setItem(LS_MOCK, JSON.stringify(l)); } catch { /* sin storage */ } };
+/*
+ * ── Mi lista (lista de trabajo) en localStorage ──
+ * nutricio_backend aún no tiene /api/guardados/ (404), así que la lista vive en
+ * este dispositivo. Forma de cada elemento: { id, alimento, cantidad } donde
+ * cantidad = nº de porciones de referencia (puede ser decimal, p. ej. 0,5).
+ */
+const LS_LISTA = 'nutri.lista';
+const leerLista = () => {
+  try {
+    const l = JSON.parse(localStorage.getItem(LS_LISTA) || '[]');
+    return Array.isArray(l) ? l.filter((g) => g && g.alimento && Number(g.cantidad) > 0) : [];
+  } catch { return []; }
+};
+const escribirLista = (l) => { try { localStorage.setItem(LS_LISTA, JSON.stringify(l)); } catch { /* sin storage */ } };
 
 async function fetchGuardados() {
-  if (USE_MOCK) return leerMock();
-  return resultados(await getJSON('guardados/')).map((g) => ({ ...g, alimento: normalizar(g.alimento), cantidad: Number(g.cantidad) }));
+  return leerLista().map((g) => ({ ...g, alimento: normalizar(g.alimento), cantidad: Number(g.cantidad) }));
 }
 
-/* cantidad = nº de porciones de referencia (el backend multiplica kcal × cantidad) */
 async function postGuardado(alimento, cantidad) {
-  if (USE_MOCK) {
-    const l = leerMock();
-    const ex = l.find((g) => String(g.alimento.id) === String(alimento.id));
-    if (ex) ex.cantidad += cantidad; else l.push({ id: Date.now(), alimento, cantidad });
-    return escribirMock(l);
-  }
-  return getJSON('guardados/', { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({ alimento_id: alimento.id, cantidad }) });
+  const l = leerLista();
+  const ex = l.find((g) => String(g.alimento.id) === String(alimento.id));
+  if (ex) ex.cantidad = r3(Number(ex.cantidad) + cantidad);
+  else l.push({ id: Date.now(), alimento, cantidad });
+  escribirLista(l);
 }
 
-/* ⚠ PATCH /guardados/:id/ no está verificado contra el backend (ver nota de entrega) */
 async function patchGuardado(id, cantidad) {
-  if (USE_MOCK) {
-    const l = leerMock();
-    const g = l.find((x) => x.id === id);
-    if (g) g.cantidad = cantidad;
-    return escribirMock(l);
-  }
-  return getJSON(`guardados/${id}/`, { method: 'PATCH', headers: JSON_HEADERS, body: JSON.stringify({ cantidad }) });
+  const l = leerLista();
+  const g = l.find((x) => x.id === id);
+  if (g) g.cantidad = cantidad;
+  escribirLista(l);
 }
 
 async function deleteGuardado(id) {
-  if (USE_MOCK) return escribirMock(leerMock().filter((g) => g.id !== id));
-  return getJSON(`guardados/${id}/`, { method: 'DELETE' });
+  escribirLista(leerLista().filter((g) => g.id !== id));
 }
 
-/* Totales ya sumados por el backend (/api/guardados/total/) */
+async function vaciarGuardados() {
+  escribirLista([]);
+}
+
+/* Totales de la lista. Un nutriente sin dato (null) cuenta como 0 en la suma. */
 async function fetchTotales() {
-  if (USE_MOCK) {
-    const l = leerMock();
-    const t = { kcal: 0, proteina_g: 0, grasa_total_g: 0, cho_g: 0, porcion_g: 0, items: l.length };
-    l.forEach(({ alimento: a, cantidad: c }) => {
-      t.kcal += a.kcal * c; t.proteina_g += a.proteina_g * c; t.grasa_total_g += a.grasa_total_g * c;
-      t.cho_g += a.cho_g * c; t.porcion_g += a.porcion_g * c;
-    });
-    return t;
-  }
-  const d = await getJSON('guardados/total/');
-  return Object.fromEntries(Object.entries(d).map(([k, v]) => [k, Number(v)]));
+  const l = await fetchGuardados();
+  const t = { kcal: 0, proteina_g: 0, grasa_total_g: 0, cho_g: 0, porcion_g: 0, items: l.length };
+  l.forEach(({ alimento: a, cantidad: c }) => {
+    for (const k of ['kcal', 'proteina_g', 'grasa_total_g', 'cho_g', 'porcion_g']) t[k] += (Number(a[k]) || 0) * c;
+  });
+  return t;
 }
 
 // ─── 3. UTILIDADES ─────────────────────────────────────────────────────────────
@@ -191,6 +206,16 @@ const val = (v, unidad) => (v === null || v === undefined || Number.isNaN(Number
 const factor = (a, gramos) => gramos / (Number(a.porcion_g) || 1);
 const escalado = (a, key, gramos) => (a[key] == null ? null : Number(a[key]) * factor(a, gramos));
 const poblacionTxt = (p) => POBLACIONES[p] || p || '—';
+const r3 = (n) => Math.round(n * 1000) / 1000;
+/* kcal redondeadas; '—' si el alimento no tiene el dato (antes salía 0 o NaN) */
+const kcal = (v) => (v === null || v === undefined || v === '' || Number.isNaN(Number(v)) ? '—' : String(Math.round(Number(v))));
+const kcalPor = (a, porciones) => (a.kcal == null ? '—' : kcal(Number(a.kcal) * porciones));
+/* "5 g · 1 cuchara sopera": porcion_g son gramos; unidad_medida es la medida casera */
+const porcionTxt = (a) => {
+  const g = a.porcion_g == null ? '—' : `${num(Number(a.porcion_g))} g`;
+  const u = String(a.unidad_medida ?? '').trim();
+  return u && u.toLowerCase() !== 'g' ? `${g} · ${u}` : g;
+};
 
 const ICONO_X = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>';
 
@@ -218,6 +243,10 @@ function renderizarLista() {
   $('#contador-resultados').textContent =
     estado.total > lista.length ? `Mostrando ${lista.length} de ${estado.total} alimentos`
     : lista.length === 1 ? '1 alimento' : `${lista.length} alimentos`;
+  const mas = $('#btn-ver-mas');
+  mas.hidden = !estado.hayMas;
+  mas.disabled = false;
+  mas.textContent = 'Ver más alimentos';
 
   if (!lista.length) {
     pintarEstadoLista(`
@@ -234,9 +263,9 @@ function renderizarLista() {
         <div class="tarjeta-fila">
           <div>
             <div class="tarjeta-nombre">${esc(a.nombre)}</div>
-            <div class="tarjeta-meta">${esc(a.grupo?.nombre)} · ${esc(num(a.porcion_g))} ${esc(a.unidad_medida || 'g')}</div>
+            <div class="tarjeta-meta">${esc(a.grupo?.nombre)} · ${esc(porcionTxt(a))}</div>
           </div>
-          <div class="tarjeta-kcal"><strong>${Math.round(a.kcal)}</strong><span>kcal</span></div>
+          <div class="tarjeta-kcal"><strong>${kcal(a.kcal)}</strong><span>kcal</span></div>
         </div>
         <div class="macros-mini">
           <span>Prot. <b>${val(a.proteina_g, 'g')}</b></span>
@@ -247,16 +276,28 @@ function renderizarLista() {
   );
 }
 
+/*
+ * Cada búsqueda lleva un número de petición: si el usuario sigue tecleando o
+ * cambia de filtro, la respuesta de una petición vieja que llegue tarde se
+ * descarta en vez de pisar los resultados nuevos.
+ */
+let peticion = 0;
+const filtrosActuales = () => ({ q: estado.busqueda.trim(), grupo_id: estado.grupoId, poblacion: estado.poblacion });
+
 async function buscarYRenderizar() {
+  const mia = ++peticion;
   pintarCarga();
+  $('#btn-ver-mas').hidden = true;
   try {
-    estado.alimentos = await fetchAlimentos({
-      q: estado.busqueda.trim(),
-      grupo_id: estado.grupoId,
-      poblacion: estado.poblacion,
-    });
+    const r = await fetchAlimentos(filtrosActuales());
+    if (mia !== peticion) return;
+    estado.alimentos = r.items;
+    estado.total = r.count;
+    estado.hayMas = r.hayMas;
+    estado.pagina = 1;
     renderizarLista();
   } catch (err) {
+    if (mia !== peticion) return;
     console.error(err);
     $('#contador-resultados').textContent = '';
     pintarEstadoLista(`
@@ -267,18 +308,44 @@ async function buscarYRenderizar() {
   }
 }
 
+/* Paginación del backend (20 por página): añade la siguiente página a la lista */
+async function verMas() {
+  const mia = peticion;
+  const btn = $('#btn-ver-mas');
+  btn.disabled = true;
+  btn.textContent = 'Cargando…';
+  try {
+    const r = await fetchAlimentos({ ...filtrosActuales(), page: estado.pagina + 1 });
+    if (mia !== peticion) return;
+    const vistos = new Set(estado.alimentos.map((a) => String(a.id)));
+    estado.alimentos = estado.alimentos.concat(r.items.filter((a) => !vistos.has(String(a.id))));
+    estado.total = r.count;
+    estado.hayMas = r.hayMas;
+    estado.pagina += 1;
+    renderizarLista();
+  } catch (err) {
+    console.error(err);
+    btn.disabled = false;
+    btn.textContent = 'Ver más alimentos';
+    toast('No se pudieron cargar más alimentos');
+  }
+}
+
 let timerBusqueda;
 const buscarConDebounce = () => {
   clearTimeout(timerBusqueda);
   timerBusqueda = setTimeout(buscarYRenderizar, 300);
 };
 
+let peticionGrupos = 0;
 async function cargarGrupos() {
+  const mia = ++peticionGrupos;
   const cont = $('#chips-grupo');
   cont.innerHTML = '<button class="chip" data-valor="" aria-pressed="true">Todos</button>';
   estado.grupoId = '';
   try {
     const grupos = await fetchGrupos(estado.poblacion);
+    if (mia !== peticionGrupos) return; // llegó tarde: ya se pidió otra población
     cont.insertAdjacentHTML(
       'beforeend',
       grupos.map((g) => `<button class="chip" data-valor="${esc(g.id)}" aria-pressed="false">${esc(g.nombre)}</button>`).join('')
@@ -301,7 +368,8 @@ async function elegirAlimento(id) {
   if (estado.eligiendo) {
     estado.comp[estado.eligiendo] = alimento;
     estado.eligiendo = null;
-    return navegar('comparar');
+    /* Reemplaza #buscar por #comparar: "Volver" lleva al detalle, no a la búsqueda */
+    return navegar('comparar', true);
   }
   estado.actual = alimento;
   estado.gramos = Number(alimento.porcion_g) || 100;
@@ -333,7 +401,7 @@ function renderizarDetalle() {
       <span class="pill">Para: ${esc(poblacionTxt(a.poblacion))}</span>
     </div>
     <h1 class="detalle-titulo">${esc(a.nombre)}</h1>
-    <p class="sub">Porción de referencia: <b>${esc(num(a.porcion_g))} g</b> · unidad de medida: <b>${esc(a.unidad_medida || 'g')}</b></p>
+    <p class="sub">Porción de referencia: <b>${esc(porcionTxt(a))}</b></p>
 
     <section class="calc" aria-labelledby="calc-t">
       <h2 id="calc-t">¿Cuánto va a comer?</h2>
@@ -386,7 +454,7 @@ function pintarValores() {
 
   $$('[data-nut]', $('#detalle-contenido')).forEach((el) =>
     (el.textContent = val(escalado(a, el.dataset.nut, g), el.dataset.u)));
-  $('#m-kcal').textContent = Math.round(a.kcal * porciones);
+  $('#m-kcal').textContent = a.kcal == null ? '—' : kcal(a.kcal * porciones);
   $('#m-g').textContent = num(g);
 
   $$('.calc-op').forEach((b) => b.setAttribute('aria-pressed', String(Number(b.dataset.g) === g)));
@@ -455,8 +523,6 @@ function renderizarComparar() {
 
 // ─── 6. MI LISTA (backend /guardados/) + IMPRESIÓN ─────────────────────────────
 
-const r3 = (n) => Math.round(n * 1000) / 1000;
-
 async function cargarGuardados() {
   try {
     [estado.guardados, estado.totales] = await Promise.all([fetchGuardados(), fetchTotales()]);
@@ -509,7 +575,7 @@ function renderizarLista_() {
       <div class="item">
         <div>
           <h3>${esc(a.nombre)}</h3>
-          <p>${num(c)} ${c === 1 ? 'porción' : 'porciones'} · ${Math.round(Number(a.kcal) * c)} kcal · ${num(gramos)} g</p>
+          <p>${num(c)} ${c === 1 ? 'porción' : 'porciones'} · ${kcalPor(a, c)} kcal · ${num(gramos)} g</p>
         </div>
         <div class="stepper" role="group" aria-label="Cantidad de ${esc(a.nombre)}">
           <button data-menos="${id}" aria-label="Quitar una porción" ${c - 1 <= 0 ? 'disabled' : ''}>−</button>
@@ -558,8 +624,8 @@ function imprimirLista() {
     const gramos = c * (Number(a.porcion_g) || 1);
     return `
     <tr><td>${esc(a.nombre)}</td><td>${esc(a.grupo?.nombre)}</td><td>${num(gramos)} g</td>
-    <td>${Math.round(Number(a.kcal) * c)}</td><td>${val(Number(a.proteina_g) * c, 'g')}</td>
-    <td>${val(Number(a.cho_g) * c, 'g')}</td><td>${val(Number(a.grasa_total_g) * c, 'g')}</td></tr>`;
+    <td>${kcalPor(a, c)}</td><td>${val(escalado(a, 'proteina_g', gramos), 'g')}</td>
+    <td>${val(escalado(a, 'cho_g', gramos), 'g')}</td><td>${val(escalado(a, 'grasa_total_g', gramos), 'g')}</td></tr>`;
   }).join('');
   const fecha = new Date().toLocaleDateString('es', { day: '2-digit', month: '2-digit', year: 'numeric' });
 
@@ -598,6 +664,7 @@ function aplicarAjustes() {
   const oscuro = ajustes.tema === 'oscuro' || (ajustes.tema === 'sistema' && mqOscuro.matches);
   document.documentElement.dataset.theme = oscuro ? 'dark' : 'light';
   document.documentElement.dataset.fs = ajustes.fs;
+  $('meta[name="theme-color"]')?.setAttribute('content', oscuro ? '#1c1914' : '#faf5ec');
   $$('#ajuste-fs [data-fs]').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.fs === ajustes.fs)));
   $$('#ajuste-tema [data-tema]').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.tema === ajustes.tema)));
 }
@@ -614,16 +681,23 @@ function guardarAjustes() {
 
 const CON_NAV = new Set(['buscar', 'lista']);
 
-function navegar(vista) {
+/* reemplazar=true no crea entrada nueva en el historial (lo usa "elegir para comparar") */
+function navegar(vista, reemplazar = false) {
   if (location.hash === `#${vista}`) mostrar(vista);
+  else if (reemplazar) { history.replaceState(null, '', `#${vista}`); mostrar(vista); }
   else location.hash = vista;
 }
 
 function mostrar(vista) {
   /* Guardas: no mostrar vistas sin datos (p. ej. recarga en #detalle) */
+  const pedida = vista;
   if (vista === 'detalle' && !estado.actual) vista = 'buscar';
   if (vista === 'comparar' && !(estado.comp.a && estado.comp.b)) vista = 'buscar';
   if (!$(`[data-vista="${vista}"]`)) vista = 'buscar';
+  /* Que la URL refleje la vista real (si no, "Volver" y recargar quedan desfasados) */
+  if (vista !== pedida && location.hash) history.replaceState(null, '', `#${vista}`);
+  /* Salir de Buscar (botón atrás del navegador, nav…) cancela la elección para comparar */
+  if (vista !== 'buscar') estado.eligiendo = null;
 
   $$('[data-vista]').forEach((v) => (v.hidden = v.dataset.vista !== vista));
   $('#nav').hidden = !CON_NAV.has(vista);
@@ -634,6 +708,7 @@ function mostrar(vista) {
     const el = estado.eligiendo;
     $('#titulo-buscar').textContent = el ? `Elige el alimento ${el.toUpperCase()}` : 'Buscar alimento';
     $('#sub-buscar').textContent = el ? 'Toca uno para compararlo' : 'Tabla de composición de alimentos';
+    $('#btn-cancelar-elegir').hidden = !el;
   }
   if (vista === 'comparar') renderizarComparar();
   if (vista === 'lista') { renderizarLista_(); cargarGuardados(); }
@@ -656,6 +731,11 @@ function registrarEventos() {
       history.length > 1 && location.hash ? history.back() : navegar('buscar');
     }
   });
+  $('#btn-cancelar-elegir').addEventListener('click', () => {
+    estado.eligiendo = null;
+    history.length > 1 ? history.back() : navegar('buscar');
+  });
+  $('#btn-ver-mas').addEventListener('click', verMas);
 
   /* Buscar */
   $('#chips-poblacion').addEventListener('click', (e) => {
@@ -729,7 +809,7 @@ function registrarEventos() {
       else if (t.dataset.quitar !== undefined && g) await deleteGuardado(g.id);
       else if (t.id === 'btn-vaciar') {
         if (!confirm('¿Vaciar toda la lista?')) return;
-        await Promise.all(estado.guardados.map((x) => deleteGuardado(x.id)));
+        await vaciarGuardados();
       } else return;
     } catch (err) {
       console.error(err);

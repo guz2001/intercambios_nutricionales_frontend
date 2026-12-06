@@ -23,7 +23,7 @@ Interfaz web para consultar la composición nutricional de alimentos, diseñada 
 | JavaScript vanilla | ES2020+ | Lógica de interacción en el cliente |
 | CSS custom con variables | — | Estilos sin frameworks externos |
 | Fuente Inter | — | Tipografía (cargada desde Google Fonts) |
-| Node.js | 18+ | Entorno de desarrollo |
+| Node.js | 22.12+ | Entorno de desarrollo |
 
 No se usa Tailwind, React, Vue ni ninguna UI library. Cero dependencias de componentes en producción.
 
@@ -68,7 +68,7 @@ nutricion_frontend/
 
 ### 1. Requisitos previos
 
-- Node.js 18 o superior
+- Node.js 22.12 o superior (lo exige Astro 7)
 - npm (incluido con Node.js)
 
 ### 2. Instalar dependencias

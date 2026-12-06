@@ -3,7 +3,8 @@
  * Fuente de referencia: tablas INCAP / USDA.
  *
  * Campos de población válidos:
- *   "ninos_y_adultos" | "adultos" | "ninos" | "menores_de_dos_anios"
+ *   "niños_y_adultos" | "adultos" | "niños" | "menores_de_dos_anios"
+ *   (con ñ, igual que el ENUM de PostgreSQL en nutricio_backend)
  */
 export const alimentos = [
   {
@@ -11,7 +12,7 @@ export const alimentos = [
     nombre: "Leche entera",
     grupo: { id: 2, nombre: "Lácteos" },
     porcion_g: 240,
-    unidad_medida: "ml",
+    unidad_medida: "1 taza",
     poblacion: "adultos",
     kcal: 150,
     proteina_g: 8.0,
@@ -46,7 +47,7 @@ export const alimentos = [
     nombre: "Leche descremada",
     grupo: { id: 2, nombre: "Lácteos" },
     porcion_g: 240,
-    unidad_medida: "ml",
+    unidad_medida: "1 taza",
     poblacion: "adultos",
     kcal: 85,
     proteina_g: 8.3,
@@ -222,7 +223,7 @@ export const alimentos = [
     grupo: { id: 5, nombre: "Frutas" },
     porcion_g: 100,
     unidad_medida: "g",
-    poblacion: "ninos",
+    poblacion: "niños",
     kcal: 89,
     proteina_g: 1.1,
     cho_g: 22.8,
@@ -257,7 +258,7 @@ export const alimentos = [
     grupo: { id: 6, nombre: "Leguminosas" },
     porcion_g: 100,
     unidad_medida: "g",
-    poblacion: "ninos_y_adultos",
+    poblacion: "niños_y_adultos",
     kcal: 116,
     proteina_g: 9.0,
     cho_g: 20.0,
@@ -293,6 +294,14 @@ export function obtenerMockPorId(id) {
   return alimentos.find((a) => a.id === Number(id)) || null;
 }
 
+/* Qué valores de `poblacion` son aptos para cada población consultada */
+const POBLACIONES_EQUIVALENTES = {
+  'niños': ['niños', 'niños_y_adultos'],
+  'adultos': ['adultos', 'niños_y_adultos'],
+  'niños_y_adultos': ['niños', 'adultos', 'niños_y_adultos'],
+  'menores_de_dos_anios': ['menores_de_dos_anios'],
+};
+
 /* Filtra alimentos según parámetros de búsqueda */
 export function filtrarMocks({ q = '', grupo_id = '', poblacion = '' }) {
   return alimentos.filter((a) => {
@@ -302,11 +311,9 @@ export function filtrarMocks({ q = '', grupo_id = '', poblacion = '' }) {
     const coincideGrupo =
       !grupo_id || a.grupo.id === Number(grupo_id);
 
-    /* "ninos_y_adultos" aparece en todos los grupos de población */
+    /* Misma regla que POBLACIONES_EQUIVALENTES en nutricio_backend (apps/alimentos/filters.py) */
     const coincidePoblacion =
-      !poblacion ||
-      a.poblacion === poblacion ||
-      a.poblacion === 'niños_y_adultos';
+      !poblacion || (POBLACIONES_EQUIVALENTES[poblacion] || [poblacion]).includes(a.poblacion);
 
     return coincideTexto && coincideGrupo && coincidePoblacion;
   });
