@@ -39,6 +39,7 @@ Además tiene un **área privada** para la nutricionista (inicio de sesión con 
 | JavaScript vanilla | ES2020+ | Lógica del catálogo (`src/scripts/app.js`) |
 | TypeScript | — | Sesión, API y área privada (`src/lib/`) |
 | [Vitest](https://vitest.dev) | 5.1.2 | Tests (`npm test`), solo en desarrollo |
+| [Playwright](https://playwright.dev) | 1.65.2 | Prueba en un navegador real (`npm run test:e2e`), solo en desarrollo |
 | CSS custom con variables | — | Estilos sin frameworks externos |
 | Inter y Lora | — | Tipografía (cargada desde Google Fonts) |
 | Node.js | 22.12+ | Entorno de desarrollo (`engines` de `package.json`) |
@@ -137,7 +138,30 @@ astro dev stop
 npm run build       # Genera la carpeta dist/
 npm run preview     # Previsualiza el build en localhost (con la CSP real)
 npm test            # Tests con Vitest
+npm run test:e2e    # Prueba completa en Chromium (ver abajo)
 ```
+
+### 5. Prueba en el navegador (e2e)
+
+`npm run test:e2e` compila la web en `dist-e2e/`, la sirve en `http://127.0.0.1:4323` y
+recorre todo en un Chromium de verdad: catálogo, login (401 y 429), pacientes, valoraciones,
+gráfica, archivar y reactivar, móvil, impresión, sesión expirada y cierre de sesión. Al final
+comprueba que la CSP no bloqueó nada, que ningún texto se interpretó como HTML y que el
+catálogo nunca envió el token.
+
+**No necesita backend:** el API se simula dentro de la prueba (`e2e/backend-simulado.ts`), y el
+catálogo usa una muestra de 8 alimentos (`e2e/datos/catalogo.json`). La web se compila apuntando
+a un dominio que no existe (`api.e2e.invalid`), así que nunca toca datos reales.
+
+La primera vez, instala el navegador. En Linux/WSL, Chromium también necesita unas librerías
+del sistema (pide la contraseña de `sudo`):
+
+```bash
+npx playwright install chromium --only-shell
+sudo npx playwright install-deps chromium
+```
+
+Si algo falla, `npx playwright show-report` abre un informe con capturas y la traza del fallo.
 
 > La CSP solo se aplica en el build (`npm run build` / `npm run preview`), no en `npm run dev`. Pruébala ahí antes de desplegar.
 
