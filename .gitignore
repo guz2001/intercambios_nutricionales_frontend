@@ -22,3 +22,8 @@ pnpm-debug.log*
 
 # jetbrains setting folder
 .idea/
+
+# prueba e2e (Playwright): build propio y resultados
+dist-e2e/
+test-results/
+playwright-report/
