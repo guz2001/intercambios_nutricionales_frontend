@@ -2,7 +2,7 @@
  * sesion.ts — Utilidades de sesión para las páginas (login, cabecera privada).
  * La lógica de tokens vive en api.ts; aquí solo hay navegación y DOM.
  */
-import { SesionExpiradaError, logout, me } from './api';
+import { SesionExpiradaError, esperarRefrescoEnCurso, hayRefrescoEnCurso, logout, me } from './api';
 
 /** A dónde ir tras iniciar sesión si no hay `next` válido. */
 export const DESTINO_POR_DEFECTO = '/pacientes';
@@ -59,7 +59,51 @@ export function leerBloqueoLogin(ahora = Date.now()): number | null {
  * Pinta el nombre de la nutricionista (/auth/me/) y conecta "Cerrar sesión".
  * Se usa en CabeceraPrivada.astro.
  */
+/**
+ * ¿Este clic es una navegación normal a otra página de este sitio? (Sin teclas
+ * modificadoras ni pestaña nueva: esas no descargan la página actual.)
+ */
+export function esNavegacionInterna(
+  evento: Pick<MouseEvent, 'button' | 'ctrlKey' | 'metaKey' | 'shiftKey' | 'altKey' | 'defaultPrevented'>,
+  enlace: { href: string; target: string; hasAttribute(nombre: string): boolean },
+  origen: string,
+): boolean {
+  if (evento.defaultPrevented || evento.button !== 0) return false;
+  if (evento.ctrlKey || evento.metaKey || evento.shiftKey || evento.altKey) return false;
+  if ((enlace.target && enlace.target !== '_self') || enlace.hasAttribute('download')) return false;
+  try {
+    return new URL(enlace.href, origen).origin === origen;
+  } catch {
+    return false;
+  }
+}
+
+let navegacionProtegida = false;
+const ESPERA_MAXIMA_MS = 10_000;
+
+/**
+ * Si se pulsa un enlace interno mientras se renuevan los tokens, espera a que
+ * termine la renovación y luego navega. Sin esto, salir de la página en ese
+ * momento perdería el refresh nuevo y cerraría la sesión (ver
+ * esperarRefrescoEnCurso en api.ts). Normalmente la espera es de milisegundos.
+ */
+export function protegerNavegacion(): void {
+  if (navegacionProtegida) return;
+  navegacionProtegida = true;
+  document.addEventListener('click', (evento) => {
+    if (!hayRefrescoEnCurso()) return;
+    const enlace = (evento.target as Element | null)?.closest?.('a[href]') as HTMLAnchorElement | null;
+    if (!enlace || !esNavegacionInterna(evento, enlace, location.origin)) return;
+    evento.preventDefault();
+    document.documentElement.setAttribute('aria-busy', 'true');
+    // Como mucho ESPERA_MAXIMA_MS: si la renovación se colgara, se navega igual
+    const limite = new Promise<void>((listo) => setTimeout(listo, ESPERA_MAXIMA_MS));
+    Promise.race([esperarRefrescoEnCurso(), limite]).then(() => location.assign(enlace.href));
+  });
+}
+
 export async function montarCabecera(): Promise<void> {
+  protegerNavegacion(); // todas las páginas privadas tienen cabecera
   const nombre = document.getElementById('nombre-usuario');
   const boton = document.getElementById('btn-logout') as HTMLButtonElement | null;
 

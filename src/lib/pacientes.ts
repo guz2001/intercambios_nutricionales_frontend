@@ -157,7 +157,18 @@ export function idDeUrl(search: string): number | null {
   return /^[1-9]\d{0,9}$/.test(valor) ? Number(valor) : null;
 }
 
-export const nombreCompleto = (p: Pick<Paciente, 'nombres' | 'apellidos'>) => `${p.nombres} ${p.apellidos}`.trim();
+/**
+ * El 400 por documento duplicado de un paciente ARCHIVADO trae su id en
+ * `paciente_inactivo` (DRF lo manda como lista de textos: ["12"]). Es un dato,
+ * no un mensaje: se saca de los errores para no pintarlo en el formulario.
+ */
+export function separarPacienteInactivo(errores: ErroresCampos): { idInactivo: number | null; campos: ErroresCampos } {
+  const { paciente_inactivo: valor, ...campos } = errores;
+  const texto = valor?.[0] ?? '';
+  return { idInactivo: /^[1-9]\d{0,9}$/.test(texto) ? Number(texto) : null, campos };
+}
+
+export const nombreCompleto =(p: Pick<Paciente, 'nombres' | 'apellidos'>) => `${p.nombres} ${p.apellidos}`.trim();
 
 /** Igual que el backend: '1.234.567-8 ' → '12345678'. */
 export function normalizarDocumento(valor: string): string {
