@@ -366,6 +366,21 @@ export function me(): Promise<Usuario> {
 }
 
 /**
+ * Espera a que termine la renovación de tokens en curso, si la hay (nunca falla).
+ *
+ * Por qué hace falta: el backend invalida el refresh usado en cuanto lo recibe.
+ * Si la página se abandona mientras la renovación viaja, el refresh NUEVO de la
+ * respuesta se pierde y la página siguiente solo tiene el viejo, ya inválido:
+ * la sesión se cerraría. sesion.ts usa esto para retrasar la navegación.
+ */
+export function esperarRefrescoEnCurso(): Promise<void> {
+  return refrescoEnCurso ? refrescoEnCurso.then(() => undefined, () => undefined) : Promise.resolve();
+}
+
+/** ¿Hay una renovación de tokens viajando ahora mismo? */
+export const hayRefrescoEnCurso = (): boolean => refrescoEnCurso !== null;
+
+/**
  * ¿Hay sesión guardada? Es una comprobación local y rápida (no llama al
  * backend): sirve para decidir si redirigir al login antes de pintar nada.
  * Si el refresh guardado ya no vale, la primera petición privada lo detectará.

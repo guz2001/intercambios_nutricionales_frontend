@@ -1,7 +1,7 @@
 import base from '../layouts/Base.astro?raw';
 import codigoApi from './api.ts?raw';
 import { describe, expect, it, vi } from 'vitest';
-import { DESTINO_POR_DEFECTO, destinoSeguro, formatoEspera, guardarBloqueoLogin, leerBloqueoLogin } from './sesion';
+import { DESTINO_POR_DEFECTO, destinoSeguro, esNavegacionInterna, formatoEspera, guardarBloqueoLogin, leerBloqueoLogin } from './sesion';
 
 describe('destinoSeguro (parámetro next del login)', () => {
   it('acepta rutas internas con su query', () => {
@@ -58,5 +58,25 @@ describe('cuenta atrás del login bloqueado', () => {
     expect(leerBloqueoLogin(301_000)).toBeNull();
     expect(almacen.size).toBe(0); // el bloqueo caducado se limpia
     vi.unstubAllGlobals();
+  });
+});
+
+describe('navegación durante la renovación de tokens', () => {
+  const O = 'https://nutriconsulta.app';
+  const clic = { button: 0, ctrlKey: false, metaKey: false, shiftKey: false, altKey: false, defaultPrevented: false };
+  const enlace = (href: string, target = '', descarga = false) => ({ href, target, hasAttribute: (n: string) => descarga && n === 'download' });
+
+  it('un clic normal a otra página del sitio se protege', () => {
+    expect(esNavegacionInterna(clic, enlace(`${O}/pacientes`), O)).toBe(true);
+    expect(esNavegacionInterna(clic, enlace('/pacientes/ver?id=2'), O)).toBe(true);
+  });
+
+  it('pestaña nueva, teclas, otro sitio o descarga no se tocan (no descargan la página)', () => {
+    expect(esNavegacionInterna({ ...clic, ctrlKey: true }, enlace('/pacientes'), O)).toBe(false);
+    expect(esNavegacionInterna({ ...clic, button: 1 }, enlace('/pacientes'), O)).toBe(false);
+    expect(esNavegacionInterna({ ...clic, defaultPrevented: true }, enlace('/pacientes'), O)).toBe(false);
+    expect(esNavegacionInterna(clic, enlace('/pacientes', '_blank'), O)).toBe(false);
+    expect(esNavegacionInterna(clic, enlace('https://otro.com/'), O)).toBe(false);
+    expect(esNavegacionInterna(clic, enlace('/ficha.pdf', '', true), O)).toBe(false);
   });
 });
