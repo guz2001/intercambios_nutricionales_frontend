@@ -18,6 +18,7 @@ import {
   normalizarDocumento,
   obtenerPaciente,
   reactivarPaciente,
+  separarPacienteInactivo,
   validarPaciente,
   type DatosPaciente,
   type Paciente,
@@ -115,17 +116,24 @@ export function montarFormularioPaciente(): void {
   }
 
   /**
-   * Tras un 400 por documento duplicado, busca si el otro paciente está
-   * ARCHIVADO (la búsqueda ?q= también mira el documento). Si lo está,
-   * ofrece reactivarlo en lugar de registrar uno nuevo.
+   * Tras un 400 por documento duplicado, averigua si el otro paciente está
+   * ARCHIVADO y, si lo está, ofrece reactivarlo en lugar de registrar uno nuevo.
+   *  - Backend actual: manda su id en `paciente_inactivo`.
+   *  - Backend anterior (sin ese campo): se busca con ?q=<documento>&activo=false.
    */
-  async function ofrecerReactivar(datos: DatosPaciente): Promise<void> {
+  async function ofrecerReactivar(datos: DatosPaciente, idInactivo: number | null): Promise<void> {
     try {
-      const { results } = await listarPacientes({ q: datos.numero_documento, activo: 'false' });
-      const archivado = results.find(
-        (p) => p.tipo_documento === datos.tipo_documento && p.numero_documento === datos.numero_documento && p.id !== id,
-      );
-      if (!archivado) return;
+      let archivado: Paciente | undefined;
+      if (idInactivo !== null) {
+        archivado = await obtenerPaciente(idInactivo);
+      } else {
+        const { results } = await listarPacientes({ q: datos.numero_documento, activo: 'false' });
+        archivado = results.find(
+          (p) => p.tipo_documento === datos.tipo_documento && p.numero_documento === datos.numero_documento && p.id !== id,
+        );
+      }
+      if (!archivado || archivado.activo) return;
+      const encontrado = archivado;
       const error = $('error-numero_documento');
       error.textContent = 'Ya tienes un paciente archivado con este documento.';
       error.hidden = false;
@@ -137,8 +145,8 @@ export function montarFormularioPaciente(): void {
         const boton = ev.currentTarget as HTMLButtonElement;
         ocupado(boton, true, 'Reactivando…');
         try {
-          await reactivarPaciente(archivado.id);
-          location.assign(`/pacientes/ver?id=${archivado.id}&aviso=reactivado`);
+          await reactivarPaciente(encontrado.id);
+          location.assign(`/pacientes/ver?id=${encontrado.id}&aviso=reactivado`);
         } catch (e) {
           if (esSesionExpirada(e)) return;
           ocupado(boton, false);
@@ -170,9 +178,11 @@ export function montarFormularioPaciente(): void {
       if (esSesionExpirada(err)) return;
       ocupado(btnGuardar, false);
       if (err instanceof ApiError && err.status === 400) {
-        pintarErrores(form, err.campos, general);
-        if (!Object.keys(err.campos).length) general.textContent = err.message;
-        if (err.campos.numero_documento) await ofrecerReactivar(datos);
+        // paciente_inactivo es un dato, no un mensaje: se separa para no pintarlo como error
+        const { idInactivo, campos } = separarPacienteInactivo(err.campos);
+        pintarErrores(form, campos, general);
+        if (!Object.keys(campos).length) general.textContent = err.message;
+        if (campos.numero_documento) await ofrecerReactivar(datos, idInactivo);
       } else if (esNoEncontrado(err)) {
         noEncontrado();
       } else {

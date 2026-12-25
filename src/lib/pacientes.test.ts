@@ -15,6 +15,7 @@ import {
   listarValoraciones,
   normalizarDocumento,
   reactivarPaciente,
+  separarPacienteInactivo,
   validarPaciente,
   validarValoracion,
   type DatosPaciente,
@@ -80,6 +81,22 @@ describe('utilidades', () => {
     expect(marcasEje(22.3, 25.8)).toEqual([23, 24, 25]);
     expect(marcasEje(20, 30)).toEqual([20, 25, 30]);
     expect(marcasEje(24.1, 24.6)).toEqual([24.2, 24.4, 24.6]);
+  });
+});
+
+describe('duplicado de paciente archivado', () => {
+  it('saca el id de paciente_inactivo y deja solo los mensajes', () => {
+    const { idInactivo, campos } = separarPacienteInactivo({
+      numero_documento: ['Ya tienes un paciente archivado (inactivo) con ese documento. Puedes reactivarlo.'],
+      paciente_inactivo: ['12'],
+    });
+    expect(idInactivo).toBe(12);
+    expect(campos).toEqual({ numero_documento: ['Ya tienes un paciente archivado (inactivo) con ese documento. Puedes reactivarlo.'] });
+  });
+
+  it('sin el campo (backend anterior) o con un valor raro devuelve null', () => {
+    expect(separarPacienteInactivo({ numero_documento: ['Ya existe.'] })).toEqual({ idInactivo: null, campos: { numero_documento: ['Ya existe.'] } });
+    expect(separarPacienteInactivo({ paciente_inactivo: ['abc'] }).idInactivo).toBeNull();
   });
 });
 
