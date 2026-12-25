@@ -58,7 +58,7 @@ const { titulo, privada = false } = Astro.props;
       )
     }
   </head>
-  <body>
+  <body class={privada ? "pagina-privada" : undefined}>
     <slot />
   </body>
 </html>

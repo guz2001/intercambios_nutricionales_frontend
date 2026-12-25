@@ -85,6 +85,7 @@ nutricion_frontend/
 │   └── MOCK_DATA.md           # Mock vs backend real y checklist para el backend
 ├── astro.config.mjs           # Proxy /api (dev) y Content-Security-Policy
 ├── vitest.config.ts
+├── vercel.json                # Cabeceras de seguridad en Vercel (anti-clickjacking)
 ├── .env.example               # Variables de entorno soportadas
 ├── package.json
 └── README.md                  # Este archivo
@@ -193,6 +194,7 @@ Detalle del contrato, convenciones y pendientes: [docs/CAMBIOS_FRONTEND.md](docs
   - `style-src 'self' https://fonts.googleapis.com` + hashes; `font-src https://fonts.gstatic.com`.
   - `style-src-attr 'unsafe-inline'`: solo atributos `style="…"`, que el catálogo usa para anchos calculados. No permite `<style>` ni scripts.
   - `connect-src 'self'` + el origen de `PUBLIC_API_URL`; `object-src 'none'`, `base-uri 'self'`, `form-action 'self'`.
+- **Cabeceras HTTP en Vercel** (`vercel.json`): `Content-Security-Policy: frame-ancestors 'none'` y `X-Frame-Options: DENY` impiden que otra web muestre la app dentro de un marco (*clickjacking*), algo que la CSP del `<meta>` no puede hacer; además `X-Content-Type-Options: nosniff` y `Referrer-Policy: strict-origin-when-cross-origin`. Solo se aplican en Vercel, no en `npm run preview`.
 - **Límite de intentos de login:** el backend responde 429 con `Retry-After`; el login nunca reintenta solo.
 
 ## Documentación adicional

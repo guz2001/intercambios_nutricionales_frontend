@@ -511,3 +511,31 @@ a.btn-verde { color: var(--primary); }
   .hoja-obs i { display: block; height: 22pt; border-bottom: 1px solid #ccc; }
   .hoja-pie { margin-top: 24pt; padding-top: 8pt; border-top: 1px solid #ccc; display: flex; justify-content: space-between; font-size: 9pt; color: #666; }
 }
+
+/* Impresión de las páginas privadas (ficha del paciente, listado). La regla del
+   catálogo oculta .vista al imprimir; aquí se vuelve a mostrar y se quitan
+   los controles. Colores claros aunque la app esté en modo oscuro. */
+@media print {
+  .pagina-privada {
+    --bg: #fff; --surface: #fff; --surface-2: #f2f2f2; --border: #bbb;
+    --text: #111; --muted: #555; --primary: #3d4817; --accent: #8a2f17;
+    --primary-soft: #eef0e0; --accent-soft: #f8e6df;
+    font-size: 10.5pt;
+  }
+  .pagina-privada .vista { display: block !important; max-width: none; padding: 0; }
+  .pagina-privada .cab-privada,
+  .pagina-privada .enlace-volver,
+  .pagina-privada .acciones-cabecera,
+  .pagina-privada .acciones-fila,
+  .pagina-privada #btn-nueva-valoracion,
+  .pagina-privada #nota-inactivo,
+  .pagina-privada form,
+  .pagina-privada .paginacion,
+  .pagina-privada .grafica-tooltip,
+  .pagina-privada .grafica-guia,
+  .pagina-privada .estado-cargando,
+  .pagina-privada dialog { display: none !important; }
+  .pagina-privada .tabla-envoltorio, .pagina-privada .grafica, .pagina-privada .datos { break-inside: avoid; }
+  .pagina-privada .tabla-envoltorio { overflow: visible; }
+  .pagina-privada .tabla th, .pagina-privada .tabla td { padding: 4pt 6pt; }
+}
