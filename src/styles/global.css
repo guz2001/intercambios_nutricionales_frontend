@@ -374,7 +374,7 @@ fieldset { border: 0; min-width: 0; }
 .titulo-seccion { font-family: var(--font-serif); font-size: 1.375rem; }
 .titulo-sub { font-size: 1rem; margin: 1.25rem 0 0.5rem; }
 .titulo-form { font-size: 1.125rem; }
-.seccion { margin-top: 2rem; }
+.bloque-valoraciones { margin-top: 2rem; }
 .filtros { display: grid; gap: 0.75rem; margin-bottom: 0.5rem; }
 .btn-chico { min-height: 2.25rem; padding: 0 0.75rem; font-size: 0.875rem; text-decoration: none; color: inherit; }
 .btn-chico.btn-acento { color: var(--accent); }
@@ -393,7 +393,7 @@ a.btn-verde { color: var(--primary); }
 @keyframes girar { to { transform: rotate(360deg); } }
 
 /* Tablas: se desplazan en horizontal en pantallas estrechas */
-.tabla-envoltorio { overflow-x: auto; border: 1.5px solid var(--border); border-radius: var(--r-lg); background: var(--surface); }
+.tabla-envoltorio { position: relative; overflow-x: auto; border: 1.5px solid var(--border); border-radius: var(--r-lg); background: var(--surface); }
 .tabla { width: 100%; border-collapse: collapse; font-size: 0.9375rem; }
 .tabla th, .tabla td { padding: 0.65rem 0.75rem; text-align: left; vertical-align: top; border-bottom: 1px solid var(--border); }
 .tabla thead th { font-size: 0.8125rem; color: var(--muted); font-weight: 700; white-space: nowrap; background: var(--surface-2); }
@@ -405,7 +405,8 @@ a.btn-verde { color: var(--primary); }
 .enlace-paciente:hover { color: var(--primary); text-decoration: underline; }
 .etiqueta-estado { display: inline-block; margin-left: 0.4rem; padding: 0.05rem 0.5rem; border-radius: 999px; background: var(--surface-2); color: var(--muted); font-size: 0.75rem; font-weight: 700; vertical-align: middle; }
 .fila-archivada .enlace-paciente { color: var(--muted); }
-.acciones-fila { display: flex; gap: 0.4rem; justify-content: flex-end; white-space: nowrap; }
+.acciones-fila { text-align: right; white-space: nowrap; } /* sin display:flex: la celda debe seguir siendo celda para alinear sus bordes */
+.acciones-fila > * + * { margin-left: 0.4rem; }
 .tabla-valoraciones tbody tr:has(+ .fila-notas) > * { border-bottom: 0; padding-bottom: 0.25rem; }
 .fila-notas td { padding-top: 0; white-space: pre-wrap; color: var(--text); font-size: 0.875rem; }
 .fila-notas .celda-sub { display: inline; }
@@ -509,4 +510,32 @@ a.btn-verde { color: var(--primary); }
   .hoja-obs { margin-top: 18pt; }
   .hoja-obs i { display: block; height: 22pt; border-bottom: 1px solid #ccc; }
   .hoja-pie { margin-top: 24pt; padding-top: 8pt; border-top: 1px solid #ccc; display: flex; justify-content: space-between; font-size: 9pt; color: #666; }
+}
+
+/* Impresión de las páginas privadas (ficha del paciente, listado). La regla del
+   catálogo oculta .vista al imprimir; aquí se vuelve a mostrar y se quitan
+   los controles. Colores claros aunque la app esté en modo oscuro. */
+@media print {
+  .pagina-privada {
+    --bg: #fff; --surface: #fff; --surface-2: #f2f2f2; --border: #bbb;
+    --text: #111; --muted: #555; --primary: #3d4817; --accent: #8a2f17;
+    --primary-soft: #eef0e0; --accent-soft: #f8e6df;
+    font-size: 10.5pt;
+  }
+  .pagina-privada .vista { display: block !important; max-width: none; padding: 0; }
+  .pagina-privada .cab-privada,
+  .pagina-privada .enlace-volver,
+  .pagina-privada .acciones-cabecera,
+  .pagina-privada .acciones-fila,
+  .pagina-privada #btn-nueva-valoracion,
+  .pagina-privada #nota-inactivo,
+  .pagina-privada form,
+  .pagina-privada .paginacion,
+  .pagina-privada .grafica-tooltip,
+  .pagina-privada .grafica-guia,
+  .pagina-privada .estado-cargando,
+  .pagina-privada dialog { display: none !important; }
+  .pagina-privada .tabla-envoltorio, .pagina-privada .grafica, .pagina-privada .datos { break-inside: avoid; }
+  .pagina-privada .tabla-envoltorio { overflow: visible; }
+  .pagina-privada .tabla th, .pagina-privada .tabla td { padding: 4pt 6pt; }
 }
